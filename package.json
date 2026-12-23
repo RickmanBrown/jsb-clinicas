@@ -1,6 +1,7 @@
 {
   "name": "jsb-clinicas",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "JSB Clínicas — gestão de clínicas",
   "main": "server.js",
   "scripts": {

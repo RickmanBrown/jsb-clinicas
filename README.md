@@ -184,3 +184,7 @@ SEED_DEMO=0 node -e "const {abrir}=require('./src/db');const {hashSenha}=require
 ## Próximas etapas
 
 Todas as fases planejadas estão prontas.
+
+## Licença
+
+Distribuído sob a licença MIT. Veja [LICENSE](LICENSE).
