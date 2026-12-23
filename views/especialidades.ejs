@@ -1,0 +1,34 @@
+<%- include('partials/topo') %>
+<% const f = form || {}; const ed = especialidades.find(e => e.id === editar); %>
+<div class="cab"><div><h1>Especialidades</h1><p>Cada especialidade pode ter um modelo de ficha com campos extras no prontuário.</p></div></div>
+<div class="grade-lateral">
+  <section class="cartao">
+    <table class="tabela">
+      <thead><tr><th>Especialidade</th><th class="num">Profissionais</th><th>Modelo de ficha</th><th>Situação</th><th></th></tr></thead>
+      <tbody>
+      <% for (const e of especialidades) { %>
+        <tr class="<%= e.ativo ? '' : 'inativo' %>">
+          <td><strong><%= e.nome %></strong><% if (e.descricao) { %><br><span class="sec"><%= e.descricao %></span><% } %></td>
+          <td class="num"><%= e.profissionais %></td>
+          <td><%= e.modelo || '—' %></td>
+          <td><span class="etiqueta <%= e.ativo ? 'ok' : '' %>"><%= e.ativo ? 'Ativa' : 'Inativa' %></span></td>
+          <td class="direita"><a class="btn btn-p btn-sec" href="/especialidades?editar=<%= e.id %>">Editar</a></td>
+        </tr>
+      <% } %>
+      <% if (!especialidades.length) { %><tr><td colspan="5" class="vazio">Nenhuma especialidade cadastrada.</td></tr><% } %>
+      </tbody>
+    </table>
+  </section>
+  <form class="cartao" method="post" action="/especialidades">
+    <h2><%= ed ? 'Editar especialidade' : 'Nova especialidade' %></h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% if (ed) { %><input type="hidden" name="id" value="<%= ed.id %>"><% } %>
+    <div class="campo"><label for="nome" class="obrig">Nome</label><input type="text" id="nome" name="nome" value="<%= valor(form, ed, 'nome') %>" maxlength="100" required></div>
+    <div class="campo"><label for="descricao">Descrição</label><input type="text" id="descricao" name="descricao" value="<%= valor(form, ed, 'descricao') %>" maxlength="300"></div>
+    <% if (ed) { %>
+      <div class="campo"><label class="check"><input type="checkbox" name="ativo" value="1" <%= ed.ativo ? 'checked' : '' %>> Ativa (disponível para novos vínculos)</label></div>
+    <% } %>
+    <div class="form-acoes"><button class="btn">Salvar</button><% if (ed) { %><a href="/especialidades">Cancelar</a><% } %></div>
+  </form>
+</div>
+<%- include('partials/rodape') %>

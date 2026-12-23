@@ -1,0 +1,48 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div><h1>Repasses</h1><p>Quanto cada profissional tem a receber por consultas finalizadas e quitadas no período.</p></div>
+  <form class="acoes filtros" method="get" action="/financeiro/repasses">
+    <div class="campo"><label for="de">Consultas de</label><input type="date" id="de" name="de" value="<%= de %>"></div>
+    <div class="campo"><label for="ate">até</label><input type="date" id="ate" name="ate" value="<%= ate %>"></div>
+    <button class="btn btn-sec">Calcular</button>
+  </form>
+</div>
+<%- include('abas') %>
+<section class="cartao">
+  <h2>A repassar · <%= fmt(de) %> a <%= fmt(ate) %></h2>
+  <table class="tabela">
+    <thead><tr><th>Profissional</th><th>Regra</th><th class="num">Consultas</th><th class="num">Recebido</th><th class="num">Repasse</th><th></th></tr></thead>
+    <tbody>
+    <% for (const l of linhas) { %>
+      <tr>
+        <td><strong><%= l.prof.nome %></strong></td>
+        <td class="sec"><%= l.descricao %></td>
+        <td class="num"><%= l.itens.length %></td>
+        <td class="valor"><%= moeda(l.recebido) %></td>
+        <td class="valor"><strong><%= moeda(l.total) %></strong></td>
+        <td class="direita"><a class="btn btn-p <%= l.itens.length ? '' : 'btn-sec' %>" href="/financeiro/repasses/profissional/<%= l.prof.id %>?de=<%= de %>&ate=<%= ate %>">Detalhar</a></td>
+      </tr>
+    <% } %>
+    </tbody>
+    <tfoot><tr><td colspan="3">Total</td><td class="valor"><%= moeda(linhas.reduce((s, l) => s + l.recebido, 0)) %></td><td class="valor"><%= moeda(linhas.reduce((s, l) => s + l.total, 0)) %></td><td></td></tr></tfoot>
+  </table>
+  <p class="nota mt">Consultas já incluídas em um repasse pago não entram de novo. Ajuste as regras em <a href="/financeiro/precos">Preços</a>.</p>
+</section>
+<section class="cartao">
+  <h2>Repasses pagos</h2>
+  <% if (!historico.length) { %><p class="vazio">Nenhum repasse registrado.</p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Pago em</th><th>Profissional</th><th>Período</th><th class="num">Consultas</th><th class="num">Valor</th><th></th></tr></thead>
+    <tbody>
+    <% for (const r of historico) { %>
+      <tr>
+        <td class="sec"><%= fmt(r.pago_em) %></td><td><%= r.profissional_nome %></td><td><%= fmt(r.de) %> a <%= fmt(r.ate) %></td>
+        <td class="num"><%= r.qtd_consultas %></td><td class="valor"><%= moeda(r.valor_centavos) %></td>
+        <td class="direita"><a class="btn btn-p btn-sec" href="/financeiro/repasses/<%= r.id %>">Ver</a></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<%- include('../partials/rodape') %>

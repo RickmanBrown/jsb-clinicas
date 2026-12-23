@@ -1,0 +1,59 @@
+<%- include('../partials/topo') %>
+<% const x = d.dados; const f = form || {}; %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/pacientes/<%= pac.id %>"><%= pac.nome %></a> › <% if (ehProf) { %><a href="/pacientes/<%= pac.id %>/documentos">Documentos</a> › <% } %>Documento</div>
+    <h1><%= TIPOS_DOC[d.tipo] %></h1>
+    <p>Emitido em <%= fmt(d.criado_em) %> por <%= d.profissional_nome %></p>
+  </div>
+  <div class="acoes"><a class="btn" href="/documentos/<%= d.id %>/pdf" target="_blank" rel="noopener"><%= ehProf ? 'Abrir PDF' : 'Reimprimir PDF' %></a></div>
+</div>
+<% if (d.cancelado_em) { %>
+  <div class="aviso aviso-erro" role="note"><strong>Cancelado</strong> em <%= fmt(d.cancelado_em) %> por <%= d.cancelado_por_nome %>: <%= d.motivo_cancelamento %>. O PDF sai marcado como cancelado.</div>
+<% } %>
+<div class="grade-lateral">
+  <section class="cartao">
+    <% if (!ehProf) { %>
+      <h2>Reimpressão</h2>
+      <p>Paciente: <strong><%= pac.nome %></strong></p>
+      <p class="nota mt">A recepção pode reimprimir o documento para entregar ao paciente. O conteúdo clínico não é exibido nesta tela, e cada reimpressão fica registrada no log de acesso.</p>
+    <% } else if (x.itens) { %>
+      <h2>Prescrição</h2>
+      <ol class="lista-itens">
+        <% for (const i of x.itens) { %><li><strong><%= i.medicamento %></strong><%= i.quantidade ? ' · ' + i.quantidade : '' %><br><span class="sec"><%= i.posologia %></span></li><% } %>
+      </ol>
+      <% if (x.orientacoes) { %><p class="mt"><strong>Orientações:</strong> <%= x.orientacoes %></p><% } %>
+    <% } else if (d.tipo === 'atestado') { %>
+      <h2>Atestado</h2>
+      <p><%= x.dias %> dia(s) de afastamento a partir de <%= fmt(x.inicio) %><%= x.cid ? ' · CID ' + x.cid : '' %>.</p>
+      <% if (x.observacao) { %><p class="sec"><%= x.observacao %></p><% } %>
+    <% } else if (d.tipo === 'declaracao') { %>
+      <h2>Declaração</h2>
+      <p>Compareceu em <%= fmt(x.data) %>, das <%= x.hora_inicio %> às <%= x.hora_fim %><%= x.acompanhante ? ', acompanhado(a) por ' + x.acompanhante : '' %>.</p>
+    <% } else if (d.tipo === 'exames') { %>
+      <h2>Exames</h2>
+      <ul class="lista-itens"><% for (const e of x.exames) { %><li><%= e %></li><% } %></ul>
+      <% if (x.indicacao) { %><p class="mt"><strong>Indicação clínica:</strong> <%= x.indicacao %></p><% } %>
+    <% } %>
+  </section>
+  <div class="pilha">
+    <section class="cartao">
+      <h2>Verificação</h2>
+      <dl class="dl">
+        <dt>Código</dt><dd class="mono"><%= d.codigo %></dd>
+        <dt>Endereço</dt><dd class="quebra"><a href="<%= url %>" target="_blank" rel="noopener"><%= url %></a></dd>
+      </dl>
+      <p class="nota mt">Quem receber o papel (farmácia, empresa, laboratório) confere pelo QR. A página pública mostra só tipo, data, profissional e as iniciais do paciente.</p>
+    </section>
+    <% if (autor && !d.cancelado_em) { %>
+    <form class="cartao" method="post" action="/documentos/<%= d.id %>/cancelar">
+      <h2>Cancelar documento</h2>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="campo"><label for="motivo" class="obrig">Motivo</label><textarea id="motivo" name="motivo" rows="2" maxlength="300" required><%= f.motivo || '' %></textarea></div>
+      <button class="btn btn-sec btn-perigo" data-confirma="Cancelar este documento? A verificação pelo QR passará a mostrá-lo como cancelado.">Cancelar documento</button>
+      <p class="nota mt">Para corrigir, cancele e emita um novo. O documento cancelado continua no histórico.</p>
+    </form>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/rodape') %>

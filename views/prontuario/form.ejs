@@ -1,0 +1,93 @@
+<%- include('../partials/topo') %>
+<% const f = form || {};
+   const v = (k) => f[k] !== undefined ? f[k] : (registro && registro[k]) || '';
+   const ve = (c) => f['campo_' + c.id] !== undefined ? f['campo_' + c.id] : (respostas[c.id] ?? '');
+   const FIXOS = [['queixa', 'Queixa principal'], ['historico', 'Histórico'], ['alergias', 'Alergias'], ['evolucao', 'Evolução'], ['conduta', 'Conduta']]; %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/pacientes/<%= p.id %>/prontuario">Prontuário de <%= p.nome %></a> › <%= correcao ? 'Correção' : 'Novo registro' %></div>
+    <h1><%= correcao ? 'Corrigir registro' : 'Novo registro' %></h1>
+    <p><%= p.nome %><%= consulta ? ' · consulta de ' + fmt(consulta.inicio) : '' %><%= correcao ? ' · versão ' + registro.versao + ' → ' + (registro.versao + 1) : '' %></p>
+  </div>
+</div>
+
+<% if (!correcao && especialidades.length > 1) { %>
+  <form method="get" action="/prontuario/novo" class="filtros cartao">
+    <input type="hidden" name="paciente" value="<%= p.id %>">
+    <% if (consulta) { %><input type="hidden" name="consulta" value="<%= consulta.id %>"><% } %>
+    <div class="campo"><label for="esp-troca">Especialidade deste registro</label>
+      <select id="esp-troca" name="especialidade" data-auto>
+        <% for (const e of especialidades) { %><option value="<%= e.id %>" <%= e.id === espId ? 'selected' : '' %>><%= e.nome %></option><% } %>
+      </select></div>
+    <button class="btn btn-sec">Trocar ficha</button>
+  </form>
+<% } %>
+
+<form class="cartao medio" method="post" action="<%= acao %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <% if (!correcao) { %>
+    <input type="hidden" name="especialidade_id" value="<%= espId || '' %>">
+    <% if (consulta) { %><input type="hidden" name="consulta_id" value="<%= consulta.id %>"><% } %>
+  <% } %>
+
+  <% if (correcao) { %>
+    <div class="campo">
+      <label for="motivo_correcao" class="obrig">Motivo da correção</label>
+      <input type="text" id="motivo_correcao" name="motivo_correcao" value="<%= f.motivo_correcao || '' %>" maxlength="500" required>
+      <small>A versão atual será preservada no histórico. A correção é salva como nova versão.</small>
+    </div>
+  <% } %>
+
+  <fieldset>
+    <legend>Registro</legend>
+    <% for (const [k, rot] of FIXOS) { %>
+      <div class="campo">
+        <label for="<%= k %>"><%= rot %></label>
+        <% if (k === 'alergias') { %>
+          <input type="text" id="<%= k %>" name="<%= k %>" value="<%= v(k) %>" maxlength="1000" placeholder="Ex.: dipirona, látex — ou 'Nega alergias'">
+          <% if (alergiasConhecidas.length) { %><small>Já registrado neste prontuário: <%= alergiasConhecidas.join(' · ') %></small><% } %>
+        <% } else { %>
+          <textarea id="<%= k %>" name="<%= k %>" rows="<%= k === 'evolucao' ? 5 : 3 %>"><%= v(k) %></textarea>
+        <% } %>
+      </div>
+    <% } %>
+  </fieldset>
+
+  <% if (campos.length) { %>
+  <fieldset>
+    <legend><%= modelo ? modelo.nome : 'Ficha da especialidade' %></legend>
+    <% for (const c of campos) { const nm = 'campo_' + c.id, val = ve(c); %>
+      <div class="campo">
+        <label for="<%= nm %>" class="<%= c.obrigatorio ? 'obrig' : '' %>"><%= c.rotulo %><%= c.ativo ? '' : ' (campo desativado)' %></label>
+        <% if (c.tipo === 'texto_longo') { %>
+          <textarea id="<%= nm %>" name="<%= nm %>" <%= c.obrigatorio ? 'required' : '' %>><%= val %></textarea>
+        <% } else if (c.tipo === 'numero') { %>
+          <input type="text" inputmode="decimal" id="<%= nm %>" name="<%= nm %>" value="<%= val %>" <%= c.obrigatorio ? 'required' : '' %>>
+        <% } else if (c.tipo === 'data') { %>
+          <input type="date" id="<%= nm %>" name="<%= nm %>" value="<%= val %>" <%= c.obrigatorio ? 'required' : '' %>>
+        <% } else if (c.tipo === 'sim_nao') { %>
+          <select id="<%= nm %>" name="<%= nm %>" <%= c.obrigatorio ? 'required' : '' %>>
+            <option value="">—</option><option value="sim" <%= val === 'sim' ? 'selected' : '' %>>Sim</option><option value="nao" <%= val === 'nao' ? 'selected' : '' %>>Não</option>
+          </select>
+        <% } else if (c.tipo === 'selecao') { %>
+          <select id="<%= nm %>" name="<%= nm %>" <%= c.obrigatorio ? 'required' : '' %>>
+            <option value="">—</option>
+            <% for (const o of (c.opcoes || '').split(';').map(s => s.trim()).filter(Boolean)) { %><option <%= val === o ? 'selected' : '' %>><%= o %></option><% } %>
+          </select>
+        <% } else { %>
+          <input type="text" id="<%= nm %>" name="<%= nm %>" value="<%= val %>" maxlength="500" <%= c.obrigatorio ? 'required' : '' %>>
+        <% } %>
+      </div>
+    <% } %>
+  </fieldset>
+  <% } %>
+
+  <div class="form-acoes">
+    <button class="btn"><%= correcao ? 'Salvar nova versão' : 'Salvar registro' %></button>
+    <% if (!correcao && consulta && consulta.status === 'em_atendimento') { %>
+      <button class="btn btn-claro" name="finalizar" value="1">Salvar e finalizar consulta</button>
+    <% } %>
+    <a href="/pacientes/<%= p.id %>/prontuario">Cancelar</a>
+  </div>
+</form>
+<%- include('../partials/rodape') %>

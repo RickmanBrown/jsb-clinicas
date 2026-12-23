@@ -1,0 +1,14 @@
+<% if (usuario) { %>
+<%- include('partials/topo') %>
+<div class="cartao so-cartao mt-6">
+  <h1><%= titulo %></h1>
+  <p><%= mensagem %></p>
+  <a class="btn btn-sec" href="/">Voltar ao painel</a>
+</div>
+<%- include('partials/rodape') %>
+<% } else { %>
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= titulo %> · JSB Clínicas</title><link rel="stylesheet" href="/static/estilo.css"></head>
+<body><div class="cartao so-cartao"><h1><%= titulo %></h1><p><%= mensagem %></p><a class="btn btn-sec" href="/login">Ir para o login</a></div></body></html>
+<% } %>

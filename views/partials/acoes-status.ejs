@@ -1,0 +1,11 @@
+<% const ROT = { confirmada: 'Confirmar', em_atendimento: 'Iniciar atendimento', finalizada: 'Finalizar', cancelada: 'Cancelar', faltou: 'Marcar falta' };
+   const CLS = { confirmada: 'btn-claro', em_atendimento: '', finalizada: '', cancelada: 'btn-perigo', faltou: 'btn-sec' };
+   const CONF = { cancelada: 'Cancelar esta consulta? O horário ficará livre.', faltou: 'Registrar que o paciente faltou?' }; %>
+<% for (const s of acoes) { %>
+  <form method="post" action="/consultas/<%= c.id %>/status" class="inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="status" value="<%= s %>">
+    <input type="hidden" name="voltar" value="<%= voltar %>">
+    <button class="btn btn-p <%= CLS[s] %>" <% if (CONF[s]) { %>data-confirma="<%= CONF[s] %>"<% } %>><%= ROT[s] %></button>
+  </form>
+<% } %>

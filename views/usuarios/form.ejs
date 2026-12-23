@@ -1,0 +1,43 @@
+<%- include('../partials/topo') %>
+<% const v = (c) => valor(form, ed, c); const perfilSel = v('perfil') || 'recepcao'; %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/usuarios">Usuários</a> › <%= ed ? 'Editar' : 'Novo' %></div>
+    <h1><%= ed ? ed.nome : 'Novo usuário' %></h1>
+  </div>
+</div>
+<form class="cartao medio" method="post" action="/usuarios">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <% if (ed) { %><input type="hidden" name="id" value="<%= ed.id %>"><% } %>
+  <div class="linha">
+    <div class="campo"><label for="nome" class="obrig">Nome</label><input type="text" id="nome" name="nome" value="<%= v('nome') %>" maxlength="150" required></div>
+    <div class="campo"><label for="email" class="obrig">E-mail (login)</label><input type="email" id="email" name="email" value="<%= v('email') %>" maxlength="150" required autocomplete="off"></div>
+  </div>
+  <div class="linha">
+    <div class="campo"><label for="perfil" class="obrig">Perfil de acesso</label>
+      <select id="perfil" name="perfil" required>
+        <% for (const [k, rot] of Object.entries(PERFIS)) { %><option value="<%= k %>" <%= perfilSel === k ? 'selected' : '' %>><%= rot %></option><% } %>
+      </select>
+    </div>
+    <div class="campo" id="vinculo-prof"><label for="profissional_id" class="obrig">Profissional vinculado</label>
+      <select id="profissional_id" name="profissional_id">
+        <option value="">Selecione…</option>
+        <% for (const p of profissionais) { %><option value="<%= p.id %>" <%= Number(v('profissional_id')) === p.id ? 'selected' : '' %>><%= p.nome %></option><% } %>
+      </select>
+    </div>
+  </div>
+  <div class="campo"><label for="senha" class="<%= ed ? '' : 'obrig' %>"><%= ed ? 'Nova senha' : 'Senha inicial' %></label>
+    <input type="password" id="senha" name="senha" minlength="8" autocomplete="new-password" <%= ed ? '' : 'required' %>>
+    <small><%= ed ? 'Deixe em branco para manter a senha atual.' : 'Mínimo de 8 caracteres. Oriente o usuário a trocá-la no primeiro acesso.' %></small></div>
+  <% if (ed) { %>
+    <div class="campo"><label class="check"><input type="checkbox" name="ativo" value="1" <%= ed.ativo ? 'checked' : '' %>> Acesso ativo</label>
+      <small>Usuários não são apagados para preservar o histórico de acessos; desative quando necessário.</small></div>
+  <% } %>
+  <div class="nota campo">
+    <strong>Administrador:</strong> usuários, profissionais, especialidades e modelos de ficha.<br>
+    <strong>Recepção:</strong> pacientes e agenda, sem acesso ao prontuário.<br>
+    <strong>Profissional de saúde:</strong> própria agenda e prontuário dos seus pacientes.
+  </div>
+  <div class="form-acoes"><button class="btn">Salvar</button><a href="/usuarios">Cancelar</a></div>
+</form>
+<%- include('../partials/rodape') %>

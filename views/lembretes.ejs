@@ -1,0 +1,117 @@
+<%- include('partials/topo') %>
+<div class="cab">
+  <div><h1>Lembretes por WhatsApp</h1>
+    <p>Enviados automaticamente <%= cfg.antecedenciaHoras %> h antes da consulta, entre <%= cfg.horaInicio %>h e <%= cfg.horaFim %>h, só para pacientes que autorizaram.</p></div>
+</div>
+<% if (cfg.ativo) { %>
+  <div class="aviso aviso-ok" role="status"><strong>Envio ativo</strong> pela API oficial do WhatsApp Business (modelo "<%= cfg.template %>", <%= cfg.idioma %>).</div>
+<% } else { %>
+  <div class="aviso aviso-alerta" role="status"><strong>Modo de teste:</strong> nenhuma mensagem sai do sistema. Os lembretes são registrados como "simulados" e você pode simular a resposta do paciente.
+    <% if (usuario.perfil === 'admin') { %>Veja abaixo como ativar.<% } else { %>Para ativar, fale com o administrador.<% } %></div>
+<% } %>
+<div class="kpis">
+  <div class="kpi <%= respostas.length ? 'atencao' : '' %>"><div class="n"><%= respostas.length %></div><div class="r">Respostas a tratar</div></div>
+  <div class="kpi"><div class="n"><%= proximas.filter(c => c.msg_status && c.msg_status !== 'falhou').length %> / <%= proximas.length %></div><div class="r">Consultas nas próximas 48 h com lembrete</div></div>
+  <div class="kpi"><div class="n"><%= autorizados %></div><div class="r">Pacientes que autorizaram</div></div>
+</div>
+
+<% if (respostas.length) { %>
+<section class="cartao">
+  <h2>Respostas a tratar</h2>
+  <table class="tabela">
+    <thead><tr><th>Consulta</th><th>Paciente</th><th>Resposta</th><th></th></tr></thead>
+    <tbody>
+    <% for (const m of respostas) { %>
+      <tr>
+        <td><a href="/consultas/<%= m.consulta_id %>"><%= fmt(m.inicio) %></a><br><span class="sec"><%= m.profissional_nome %> · <%- include('partials/status', { s: m.consulta_status }) %></span>
+          <% if (m.consulta_inicio !== m.inicio) { %><br><span class="sec">Resposta ao lembrete de <%= fmt(m.consulta_inicio) %> (antes de remarcar)</span><% } %></td>
+        <td><%= m.paciente_nome %></td>
+        <td><strong class="<%= m.resposta === 'nao_ira' ? 'negativo' : '' %>"><%= RESPOSTAS[m.resposta] %></strong> <span class="sec">· <%= fmt(m.respondido_em) %></span>
+          <% if (m.resposta_texto) { %><br><span class="citacao">"<%= m.resposta_texto %>"</span><% } %></td>
+        <td class="direita"><div class="grupo-btn fim">
+          <a class="btn btn-p btn-sec" href="/consultas/<%= m.consulta_id %>">Cancelar ou remarcar</a>
+          <form method="post" action="/lembretes/<%= m.id %>/tratado" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-p">Tratado</button></form>
+        </div></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <p class="nota mt">Quando o paciente avisa que não vai, a consulta não é cancelada sozinha: a recepção decide se cancela ou remarca e marca a resposta como tratada.</p>
+</section>
+<% } %>
+
+<section class="cartao mt">
+  <h2>Próximas 48 horas</h2>
+  <% if (!proximas.length) { %><p class="vazio">Nenhuma consulta agendada nas próximas 48 horas.</p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Consulta</th><th>Paciente</th><th>Lembrete</th><th></th></tr></thead>
+    <tbody>
+    <% for (const c of proximas) { %>
+      <tr>
+        <td><a href="/consultas/<%= c.id %>"><%= fmt(c.inicio) %></a><br><span class="sec"><%= c.profissional_nome %></span></td>
+        <td><a href="/pacientes/<%= c.paciente_id %>"><%= c.paciente_nome %></a> <%- include('partials/status', { s: c.status }) %></td>
+        <td>
+          <% if (c.msg_status) { %>
+            <span class="status wpp-<%= c.msg_status %>"><%= STATUS[c.msg_status] %></span> <span class="sec"><%= fmt(c.msg_em) %></span>
+            <% if (c.resposta) { %><br><span class="<%= c.resposta === 'nao_ira' ? 'negativo' : '' %>"><%= RESPOSTAS[c.resposta] %></span><% } %>
+            <% if (c.msg_status === 'falhou') { %><br><span class="negativo sec"><%= c.erro %></span><% } %>
+          <% } else if (c.impedimento) { %><span class="sec"><%= c.impedimento %></span>
+          <% } else { %><span class="sec">Será enviado <%= cfg.antecedenciaHoras %> h antes</span><% } %>
+        </td>
+        <td class="direita"><div class="grupo-btn fim">
+          <% if (!c.impedimento && (!c.msg_status || c.msg_status === 'falhou')) { %>
+            <form method="post" action="/lembretes/consultas/<%= c.id %>/enviar" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="btn btn-p btn-sec"><%= c.msg_status === 'falhou' ? 'Tentar de novo' : 'Enviar agora' %></button></form>
+          <% } %>
+          <% if (!cfg.ativo && c.msg_status === 'simulada' && !c.resposta) { %>
+            <form method="post" action="/lembretes/<%= c.msg_id %>/simular" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="tipo" value="confirmar"><button class="btn btn-p btn-sec">Simular: confirma</button></form>
+            <form method="post" action="/lembretes/<%= c.msg_id %>/simular" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="tipo" value="nao"><button class="btn btn-p btn-sec btn-perigo">Simular: não vai</button></form>
+          <% } %>
+        </div></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+
+<div class="grade-2 mt">
+  <section class="cartao">
+    <h2>Mensagem enviada</h2>
+    <p class="citacao"><%= MODELO %></p>
+    <p class="sec mt">Botões: <% BOTOES.forEach((b, i) => { %><span class="etiqueta"><%= b %></span> <% }) %></p>
+    <p class="nota mt">Por sigilo, a mensagem não informa especialidade, motivo da consulta nem nada clínico. "Confirmar presença" muda a consulta para Confirmada. Se o paciente responder "SAIR", a autorização é retirada automaticamente.</p>
+  </section>
+  <section class="cartao">
+    <h2>Últimos lembretes</h2>
+    <% if (!historico.length) { %><p class="vazio">Nenhum lembrete enviado ainda.</p><% } else { %>
+    <table class="tabela"><tbody>
+      <% for (const m of historico.slice(0, 12)) { %>
+        <tr><td><%= m.paciente_nome %><br><span class="sec"><%= fmt(m.criado_em) %><%= m.manual ? ' · manual' : '' %></span></td>
+            <td><span class="status wpp-<%= m.status %>"><%= STATUS[m.status] %></span><% if (m.resposta) { %><br><span class="sec"><%= RESPOSTAS[m.resposta] %></span><% } %></td></tr>
+      <% } %>
+    </tbody></table>
+    <% } %>
+  </section>
+</div>
+
+<% if (usuario.perfil === 'admin') { %>
+<section class="cartao mt" id="configuracao">
+  <h2>Configuração da API oficial (Meta)</h2>
+  <ol class="passos">
+    <li>No Meta for Developers, crie um app do tipo Business com o produto WhatsApp e cadastre o número da clínica (WhatsApp Business Platform).</li>
+    <li>No WhatsApp Manager, crie o modelo <strong><%= cfg.template %></strong>, categoria <strong>Utilidade</strong>, idioma <strong>Português (BR)</strong>, com o texto acima (variáveis {{1}} a {{6}}) e dois botões de <strong>resposta rápida</strong>: "<%= BOTOES[0] %>" e "<%= BOTOES[1] %>". Aguarde a aprovação.</li>
+    <li>Em Webhooks, use a URL <span class="mono quebra"><%= webhookURL %></span> com o mesmo token de verificação da variável abaixo, e assine o campo <strong>messages</strong>. O endereço precisa ser público e com HTTPS.</li>
+    <li>Configure as variáveis de ambiente no servidor e reinicie:</li>
+  </ol>
+  <table class="tabela">
+    <tbody>
+      <% for (const [k, v, d] of [['WHATSAPP_TOKEN', cfg.token, 'Token de acesso permanente (usuário do sistema)'], ['WHATSAPP_PHONE_NUMBER_ID', cfg.phoneNumberId, 'ID do número de telefone'], ['WHATSAPP_APP_SECRET', cfg.appSecret, 'Chave secreta do app (confere a assinatura do webhook)'], ['WHATSAPP_VERIFY_TOKEN', cfg.verifyToken, 'Token de verificação escolhido por você']]) { %>
+        <tr><td class="mono"><%= k %></td><td><%= d %></td><td><% if (v) { %><span class="status fin-paga">Configurado</span><% } else { %><span class="status fin-pendente">Falta</span><% } %></td></tr>
+      <% } %>
+    </tbody>
+  </table>
+  <p class="nota mt">Os valores não aparecem aqui nem ficam no banco de dados. Opcionais: WHATSAPP_TEMPLATE (<%= cfg.template %>), WHATSAPP_TEMPLATE_IDIOMA (<%= cfg.idioma %>), WHATSAPP_API_VERSAO (<%= cfg.versao %>), LEMBRETE_ANTECEDENCIA_HORAS, LEMBRETE_HORA_INICIO e LEMBRETE_HORA_FIM. A Meta cobra as mensagens de modelo conforme a tabela dela.</p>
+</section>
+<% } %>
+<%- include('partials/rodape') %>

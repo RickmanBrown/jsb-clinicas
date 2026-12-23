@@ -1,0 +1,61 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div><h1>Glosas</h1><p>Valores que o convênio deixou de pagar: recorra ou aceite a perda.</p></div>
+  <form class="acoes filtros" method="get" action="/financeiro/glosas">
+    <div class="campo"><label for="status">Situação</label>
+      <select id="status" name="status" data-auto><option value="">Pendentes</option>
+        <% for (const [k, r] of Object.entries(STATUS_GLOSA)) { %><option value="<%= k %>" <%= status === k ? 'selected' : '' %>><%= r %></option><% } %>
+      </select></div>
+    <button class="btn btn-sec">Filtrar</button>
+  </form>
+</div>
+<%- include('../financeiro/abas') %>
+<section class="cartao">
+  <% if (!glosas.length) { %><p class="vazio">Nenhuma glosa <%= status ? STATUS_GLOSA[status].toLowerCase() : 'pendente' %>.</p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Atendimento</th><th>Motivo</th><th class="num">Valor</th><th>Situação</th><th>Ação</th></tr></thead>
+    <tbody>
+    <% for (const x of glosas) { %>
+      <tr>
+        <td><%= fmt(x.inicio) %> · <%= x.paciente_nome %><br><span class="sec"><%= x.convenio_nome %> · <a href="/financeiro/lotes/<%= x.lote_id %>">lote <%= x.lote_numero %></a> · <%= x.profissional_nome %></span></td>
+        <td><% if (x.codigo) { %><strong><%= x.codigo %></strong> <%= GLOSAS[x.codigo] || '' %><br><% } %><span class="sec"><%= x.motivo || '' %></span>
+          <% if (x.recurso_texto) { %><br><span class="sec">Recurso (<%= fmt(x.recurso_em.slice(0, 10)) %>): <%= x.recurso_texto %></span><% } %></td>
+        <td class="valor negativo"><%= moeda(x.valor_centavos) %><% if (x.valor_revertido_centavos) { %><br><span class="sec">recuperado <%= moeda(x.valor_revertido_centavos) %></span><% } %></td>
+        <td><span class="status glosa-<%= x.status %>"><%= STATUS_GLOSA[x.status] %></span><% if (x.resolvido_em) { %><br><span class="sec"><%= fmt(x.resolvido_em.slice(0, 10)) %></span><% } %></td>
+        <td>
+          <% if (x.status === 'aberta') { %>
+            <form method="post" action="/financeiro/glosas/<%= x.id %>/recorrer">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <div class="campo"><label for="rec-<%= x.id %>">Justificativa do recurso</label><textarea id="rec-<%= x.id %>" name="recurso_texto" rows="2" maxlength="1000" required></textarea></div>
+              <button class="btn btn-p">Registrar recurso</button>
+            </form>
+          <% } %>
+          <% if (x.status === 'recurso') { %>
+            <form method="post" action="/financeiro/glosas/<%= x.id %>/resolver">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <input type="hidden" name="resultado" value="revertida">
+              <input type="hidden" name="filtro" value="<%= status %>">
+              <div class="linha">
+                <div class="campo"><label for="vr-<%= x.id %>">Recuperado (R$)</label><input class="preco-input" type="text" inputmode="decimal" id="vr-<%= x.id %>" name="valor_revertido" value="<%= (x.valor_centavos / 100).toFixed(2).replace('.', ',') %>"></div>
+                <div class="campo"><label for="dt-<%= x.id %>">Recebido em</label><input type="date" id="dt-<%= x.id %>" name="resolvido_em" value="<%= hoje %>" max="<%= hoje %>"></div>
+              </div>
+              <button class="btn btn-p">Glosa revertida</button>
+            </form>
+          <% } %>
+          <% if (x.status === 'aberta' || x.status === 'recurso') { %>
+            <form method="post" action="/financeiro/glosas/<%= x.id %>/resolver" class="mt">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <input type="hidden" name="resultado" value="aceita">
+              <input type="hidden" name="filtro" value="<%= status %>">
+              <button class="btn btn-p btn-sec btn-perigo" data-confirma="Aceitar a glosa de <%= moeda(x.valor_centavos) %>? O valor fica como perda e não poderá ser recuperado aqui.">Aceitar glosa</button>
+            </form>
+          <% } %>
+        </td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+  <p class="nota mt">Enquanto houver glosa aberta ou em recurso, a guia não entra no repasse ao profissional.</p>
+</section>
+<%- include('../partials/rodape') %>

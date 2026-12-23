@@ -1,0 +1,64 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div><h1>Financeiro</h1><p>Cobranças de consultas realizadas ou de hoje que ainda não foram quitadas.</p></div>
+  <form class="acoes filtros" method="get" action="/financeiro">
+    <input type="search" name="q" value="<%= q %>" placeholder="Buscar paciente" aria-label="Buscar paciente">
+    <button class="btn btn-sec">Buscar</button>
+  </form>
+</div>
+<%- include('abas') %>
+
+<% if (caixa) { %>
+  <section class="cartao caixa-status caixa-aberto">
+    <div><strong>Caixa aberto</strong> <span class="sec">desde <%= fmt(caixa.aberto_em) %> por <%= caixa.aberto_por_nome %></span></div>
+    <div class="grupo-btn">
+      <% for (const [f, rot] of Object.entries(FORMAS)) { if (caixa.porForma[f].liquido) { %><span class="etiqueta"><%= rot %>: <%= moeda(caixa.porForma[f].liquido) %></span><% } } %>
+      <span class="etiqueta ok">Total: <%= moeda(caixa.total) %></span>
+      <a class="btn btn-p btn-sec" href="/financeiro/caixa">Ver caixa</a>
+    </div>
+  </section>
+<% } else { %>
+  <section class="cartao caixa-status caixa-fechado">
+    <div><strong>Caixa fechado.</strong> <span class="sec">Abra o caixa para registrar pagamentos.</span></div>
+    <a class="btn btn-p" href="/financeiro/caixa">Abrir caixa</a>
+  </section>
+<% } %>
+
+<section class="cartao">
+  <div class="cartao-cab"><h2>Em aberto</h2><span class="sec"><%= abertas.length %> cobranças · <%= moeda(totalAberto) %></span></div>
+  <% if (!abertas.length) { %>
+    <p class="vazio"><%= q ? 'Nada em aberto para "' + q + '".' : 'Nenhuma cobrança em aberto.' %></p>
+  <% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Consulta</th><th>Paciente</th><th>Profissional</th><th>Situação</th><th class="num">Em aberto</th><th></th></tr></thead>
+    <tbody>
+    <% for (const c of abertas) { %>
+      <tr>
+        <td class="<%= c.inicio.slice(0, 10) === hoje ? 'hora' : 'sec' %>"><%= c.inicio.slice(0, 10) === hoje ? 'Hoje ' + c.inicio.slice(11) : fmt(c.inicio) %></td>
+        <td><strong><%= c.paciente_nome %></strong><br><span class="sec"><%= ROTULO_STATUS[c.consulta_status] %></span></td>
+        <td><%= c.profissional_nome %></td>
+        <td><span class="status fin-<%= c.situacao %>"><%= SITUACOES[c.situacao] %></span></td>
+        <td class="valor"><%= moeda(c.liquido_centavos - c.pago_centavos) %></td>
+        <td class="direita"><a class="btn btn-p <%= caixa ? '' : 'btn-sec' %>" href="/financeiro/cobrancas/<%= c.id %>">Receber</a></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+
+<% if (semCobranca.length) { %>
+<section class="cartao">
+  <div class="cartao-cab"><h2>Consultas sem cobrança</h2><span class="sec">últimos 30 dias</span></div>
+  <p class="sec">Agendadas quando o profissional não tinha preço na tabela. Abra a consulta para gerar a cobrança.</p>
+  <table class="tabela">
+    <tbody>
+    <% for (const c of semCobranca) { %>
+      <tr><td class="sec"><%= fmt(c.inicio) %></td><td><%= c.paciente_nome %></td><td><%= c.profissional_nome %></td>
+        <td class="direita"><a class="btn btn-p btn-sec" href="/consultas/<%= c.id %>">Gerar cobrança</a></td></tr>
+    <% } %>
+    </tbody>
+  </table>
+</section>
+<% } %>
+<%- include('../partials/rodape') %>

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= titulo %> · JSB Clínicas</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/estilo.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<% const perfil = usuario.perfil;
+   const menu = [
+     ['painel', '/', 'Painel', true],
+     ['agenda', '/agenda', perfil === 'profissional' ? 'Minha agenda' : 'Agenda', true],
+     ['pacientes', '/pacientes', perfil === 'profissional' ? 'Meus pacientes' : 'Pacientes', true],
+   ];
+   if (perfil === 'profissional') menu.push(['meu-repasse', '/financeiro/meu-repasse', 'Meu repasse']);
+   else menu.push(['financeiro', '/financeiro', 'Financeiro'], ['lembretes', '/lembretes', 'Lembretes']);
+   const adminMenu = [
+     ['profissionais', '/profissionais', 'Profissionais'],
+     ['especialidades', '/especialidades', 'Especialidades'],
+     ['convenios', '/convenios', 'Convênios'],
+     ['modelos', '/modelos', 'Modelos de ficha'],
+     ['usuarios', '/usuarios', 'Usuários'],
+     ['logs', '/logs', 'Log de acesso'],
+   ]; %>
+<div class="casca">
+  <aside class="lateral">
+    <a class="marca" href="/"><%- include('logo') %><span>Clínicas</span></a>
+    <nav aria-label="Principal">
+      <% for (const [k, href, rot] of menu) { %>
+        <a href="<%= href %>" class="<%= ativo === k ? 'ativo' : '' %>" <%- ativo === k ? 'aria-current="page"' : '' %>><%= rot %><% if (k === 'lembretes' && lembretesPendentes) { %> <span class="contador" aria-label="<%= lembretesPendentes %> respostas a tratar"><%= lembretesPendentes %></span><% } %></a>
+      <% } %>
+      <% if (perfil === 'admin') { %>
+        <p class="nav-grupo">Administração</p>
+        <% for (const [k, href, rot] of adminMenu) { %>
+          <a href="<%= href %>" class="<%= ativo === k ? 'ativo' : '' %>" <%- ativo === k ? 'aria-current="page"' : '' %>><%= rot %></a>
+        <% } %>
+      <% } %>
+    </nav>
+    <div class="quem">
+      <strong><%= usuario.nome %></strong>
+      <span><%= PERFIS[perfil] %></span>
+      <div class="quem-acoes">
+        <a href="/conta/senha">Alterar senha</a>
+        <form method="post" action="/sair"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Sair</button></form>
+      </div>
+    </div>
+  </aside>
+  <main class="conteudo" id="conteudo">
+    <% if (flash) { %>
+      <div class="aviso aviso-<%= flash.tipo %>" role="<%= flash.tipo === 'erro' ? 'alert' : 'status' %>"><%= flash.msg %></div>
+    <% } %>

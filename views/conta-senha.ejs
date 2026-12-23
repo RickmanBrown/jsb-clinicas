@@ -1,0 +1,10 @@
+<%- include('partials/topo') %>
+<div class="cab"><div><h1>Alterar senha</h1><p>Mínimo de 8 caracteres.</p></div></div>
+<form class="cartao estreito" method="post" action="/conta/senha">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="campo"><label for="atual">Senha atual</label><input type="password" id="atual" name="atual" autocomplete="current-password" required></div>
+  <div class="campo"><label for="nova">Nova senha</label><input type="password" id="nova" name="nova" minlength="8" autocomplete="new-password" required></div>
+  <div class="campo"><label for="confirmacao">Confirme a nova senha</label><input type="password" id="confirmacao" name="confirmacao" minlength="8" autocomplete="new-password" required></div>
+  <div class="form-acoes"><button class="btn">Salvar nova senha</button><a href="/">Cancelar</a></div>
+</form>
+<%- include('partials/rodape') %>

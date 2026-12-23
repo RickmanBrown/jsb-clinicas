@@ -1,0 +1,84 @@
+<%- include('../partials/topo') %>
+<% const f = form || {};
+   const arr = (v) => [].concat(v === undefined ? [] : v);
+   const meds = arr(f.medicamento), poss = arr(f.posologia), qtds = arr(f.quantidade), favs = arr(f.favoritar_idx);
+   const preenchidas = meds.reduce((n, m, i) => (m || poss[i] || qtds[i]) ? i + 1 : n, 0);
+   const visiveis = Math.max(3, preenchidas);
+   const receita = tipo.startsWith('receita');
+   const ctrl = tipo === 'receita_controle'; %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/pacientes/<%= p.id %>">Ficha</a> › <a href="/pacientes/<%= p.id %>/documentos">Documentos</a> › Emitir</div>
+    <h1><%= TIPOS_DOC[tipo] %></h1>
+    <p><%= p.nome %></p>
+  </div>
+</div>
+<nav class="abas" aria-label="Tipo de documento">
+  <% for (const [k, r] of Object.entries(TIPOS_DOC)) { %><a href="/pacientes/<%= p.id %>/documentos/novo?tipo=<%= k %><%= consulta ? '&consulta=' + consulta.id : '' %>" class="<%= tipo === k ? 'ativa' : '' %>" <%- tipo === k ? 'aria-current="page"' : '' %>><%= r %></a><% } %>
+</nav>
+<form class="cartao" method="post" action="/pacientes/<%= p.id %>/documentos">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="tipo" value="<%= tipo %>">
+  <div class="campo estreito-campo"><label for="consulta_id">Consulta</label>
+    <select id="consulta_id" name="consulta_id"><option value="">Sem vínculo com consulta</option>
+      <% for (const c of consultas) { %><option value="<%= c.id %>" <%= consulta && consulta.id === c.id ? 'selected' : '' %>><%= fmt(c.inicio) %>–<%= c.fim.slice(11) %></option><% } %>
+    </select></div>
+
+  <% if (receita) { %>
+    <% if (tipo === 'receita_controle') { %>
+      <div class="aviso aviso-alerta">Receituário de controle especial (Portaria SVS/MS 344/98), em duas vias: a 1ª fica retida na farmácia.
+        Use para as listas C1, C5 e adendos das listas A1/A2/B1; até 3 medicamentos por receita. <strong>Notificações de receita A (amarela) e B (azul) não são geradas aqui</strong>: usam talonário numerado da Vigilância Sanitária.
+        <% if (!p.endereco) { %><br><strong>O paciente não tem endereço cadastrado</strong>, obrigatório nesta receita: peça à recepção para completar.<% } %>
+        <% if (!clinica.endereco) { %><br><strong>A clínica não tem endereço cadastrado</strong> (Dados da clínica), obrigatório nesta receita.<% } %>
+      </div>
+    <% } %>
+    <% if (favoritos.length) { %>
+      <div class="campo estreito-campo"><label for="inserir-favorito">Inserir favorito</label>
+        <select id="inserir-favorito" data-favoritos><option value="">Escolha um medicamento favorito…</option>
+          <% for (const x of favoritos) { %><option data-m="<%= x.medicamento %>" data-p="<%= x.posologia %>" data-q="<%= x.quantidade || '' %>"><%= x.medicamento %> · <%= x.posologia.slice(0, 50) %></option><% } %>
+        </select></div>
+    <% } %>
+    <div class="itens-receita" data-itens>
+      <% for (let i = 0; i < MAX; i++) { %>
+        <fieldset class="item-receita" <%= i >= visiveis ? 'hidden' : '' %>>
+          <legend>Medicamento <%= i + 1 %></legend>
+          <div class="linha">
+            <div class="campo largo"><label for="med-<%= i %>">Medicamento, concentração e forma</label><input type="text" id="med-<%= i %>" name="medicamento" value="<%= meds[i] || '' %>" maxlength="<%= ctrl ? 100 : 200 %>" placeholder="Ex.: Amoxicilina 500 mg, cápsula"></div>
+            <div class="campo"><label for="qtd-<%= i %>">Quantidade<%= tipo === 'receita_controle' ? ' *' : '' %></label><input type="text" id="qtd-<%= i %>" name="quantidade" value="<%= qtds[i] || '' %>" maxlength="100" placeholder="Ex.: 21 cápsulas"></div>
+          </div>
+          <div class="campo"><label for="pos-<%= i %>">Posologia</label><textarea id="pos-<%= i %>" name="posologia" rows="2" maxlength="<%= ctrl ? 200 : 500 %>" placeholder="Ex.: 1 cápsula de 8 em 8 horas por 7 dias"><%= poss[i] || '' %></textarea></div>
+          <label class="check"><input type="checkbox" name="favoritar_idx" value="<%= i %>" <%= favs.includes(String(i)) ? 'checked' : '' %>> Salvar como favorito</label>
+        </fieldset>
+      <% } %>
+    </div>
+    <button type="button" class="btn btn-sec btn-p" data-add-item>+ Adicionar medicamento</button>
+    <div class="campo mt"><label for="orientacoes">Orientações gerais</label><textarea id="orientacoes" name="orientacoes" rows="2" maxlength="<%= ctrl ? 200 : 1000 %>"><%= f.orientacoes || '' %></textarea></div>
+  <% } else if (tipo === 'atestado') { %>
+    <div class="linha">
+      <div class="campo"><label for="dias" class="obrig">Dias de afastamento</label><input type="number" id="dias" name="dias" min="1" max="365" value="<%= f.dias || 1 %>" required></div>
+      <div class="campo"><label for="inicio" class="obrig">A partir de</label><input type="date" id="inicio" name="inicio" value="<%= f.inicio || (consulta ? consulta.inicio.slice(0, 10) : hoje) %>" required></div>
+    </div>
+    <div class="linha">
+      <div class="campo"><label for="cid">CID (opcional)</label><input type="text" id="cid" name="cid" value="<%= f.cid || '' %>" maxlength="10" placeholder="Ex.: J06.9"></div>
+      <div class="campo"><label class="check mt"><input type="checkbox" name="cid_autorizado" value="1" <%= f.cid_autorizado === '1' ? 'checked' : '' %>> O paciente autorizou constar o CID</label></div>
+    </div>
+    <div class="campo"><label for="observacao">Observação</label><textarea id="observacao" name="observacao" rows="2" maxlength="500"><%= f.observacao || '' %></textarea></div>
+    <p class="nota">O diagnóstico (CID) só pode constar no atestado a pedido ou com autorização expressa do paciente.</p>
+  <% } else if (tipo === 'declaracao') { %>
+    <div class="linha">
+      <div class="campo"><label for="data" class="obrig">Data</label><input type="date" id="data" name="data" max="<%= hoje %>" value="<%= f.data || (consulta ? consulta.inicio.slice(0, 10) : hoje) %>" required></div>
+      <div class="campo"><label for="hora_inicio" class="obrig">Das</label><input type="time" id="hora_inicio" name="hora_inicio" value="<%= f.hora_inicio || (consulta ? consulta.inicio.slice(11) : '') %>" required></div>
+      <div class="campo"><label for="hora_fim" class="obrig">Às</label><input type="time" id="hora_fim" name="hora_fim" value="<%= f.hora_fim || (consulta ? consulta.fim.slice(11) : '') %>" required></div>
+    </div>
+    <div class="campo"><label for="acompanhante">Acompanhante (opcional)</label><input type="text" id="acompanhante" name="acompanhante" value="<%= f.acompanhante || '' %>" maxlength="150"></div>
+    <div class="campo"><label for="observacao">Observação</label><textarea id="observacao" name="observacao" rows="2" maxlength="500"><%= f.observacao || '' %></textarea></div>
+    <p class="nota">A declaração de comparecimento não informa diagnóstico nem afastamento; para afastamento, emita um atestado.</p>
+  <% } else if (tipo === 'exames') { %>
+    <div class="campo"><label for="exames" class="obrig">Exames (um por linha)</label><textarea id="exames" name="exames" rows="8" maxlength="6000" required placeholder="Hemograma completo&#10;Glicemia de jejum&#10;TSH"><%= f.exames || '' %></textarea></div>
+    <div class="campo"><label for="indicacao">Indicação clínica</label><textarea id="indicacao" name="indicacao" rows="2" maxlength="500"><%= f.indicacao || '' %></textarea></div>
+  <% } %>
+
+  <div class="form-acoes mt"><button class="btn" data-confirma="Emitir o documento? Depois de emitido o conteúdo não pode ser alterado (só cancelado).">Emitir e gerar PDF</button><a href="/pacientes/<%= p.id %>/documentos">Voltar</a></div>
+  <p class="nota mt">O PDF sai com espaço para assinatura e carimbo e um QR para verificar a autenticidade. Seus dados vêm do cadastro: <%= usuario.nome %>.</p>
+</form>
+<%- include('../partials/rodape') %>

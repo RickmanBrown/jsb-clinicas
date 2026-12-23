@@ -1,0 +1,21 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/pacientes/<%= p.id %>/prontuario">Prontuário de <%= p.nome %></a> › Histórico</div>
+    <h1>Histórico de versões</h1>
+    <p><%= r.especialidade_nome || 'Registro' %> · <%= r.profissional_nome %> · <%= versoes.length %> versões</p>
+  </div>
+</div>
+<div class="medio">
+<% versoes.forEach((x, i) => { %>
+  <article class="registro versao <%= i === 0 ? 'atual' : '' %>">
+    <div class="registro-cab">
+      <div><strong>Versão <%= x.versao %></strong> <span class="sec">· <%= fmt(x.criado_em) %> · <%= x.autor_nome %></span></div>
+      <%- i === 0 ? '<span class="etiqueta ok">Atual</span>' : '<span class="etiqueta">Substituída</span>' %>
+    </div>
+    <% if (x.motivo_correcao) { %><div class="motivo"><strong>Motivo da correção:</strong> <%= x.motivo_correcao %></div><% } %>
+    <%- include('../partials/registro-corpo', { r: x }) %>
+  </article>
+<% }) %>
+</div>
+<%- include('../partials/rodape') %>

@@ -1,0 +1,96 @@
+<%- include('../partials/topo') %>
+<% const f = form || {}; const glosaDa = (id) => glosas.filter(x => x.guia_id === id); %>
+<div class="cab">
+  <div><div class="migalha"><a href="/financeiro/convenios">Faturamento</a> › Lote <%= l.numero %></div>
+    <h1>Lote <%= l.numero %> · <%= l.convenio_nome %></h1>
+    <p><%= l.qtd %> guia(s) de consulta · <%= moeda(l.valor_guias) %> · TISS <%= VERSAO %></p></div>
+  <div class="acoes">
+    <% if (l.xml) { %><a class="btn" href="/financeiro/lotes/<%= l.id %>/tiss.xml">Baixar XML TISS</a><% } %>
+  </div>
+</div>
+<%- include('../financeiro/abas') %>
+
+<% if (!l.enviado_em) { %>
+  <section class="cartao">
+    <h2>Enviar ao convênio</h2>
+    <% if (pendencias.length) { %>
+      <div class="aviso aviso-erro" role="alert"><strong>Antes de enviar, corrija:</strong>
+        <ul><% for (const p of pendencias) { %><li><%= p %></li><% } %></ul></div>
+    <% } %>
+    <div class="grupo-btn">
+      <form method="post" action="/financeiro/lotes/<%= l.id %>/enviar" class="inline">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn" <%= pendencias.length ? 'disabled' : '' %> data-confirma="Fechar o lote e gerar o XML? Depois do envio as guias não podem mais ser alteradas.">Fechar lote e gerar XML</button>
+      </form>
+      <form method="post" action="/financeiro/lotes/<%= l.id %>/excluir" class="inline">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn btn-sec btn-perigo" data-confirma="Excluir o lote? As guias voltam para prontas.">Excluir lote</button>
+      </form>
+    </div>
+    <p class="nota mt">O sistema gera o arquivo; o envio é feito por você no portal do convênio. Depois, registre aqui o protocolo recebido.</p>
+  </section>
+<% } else { %>
+  <div class="grade-2">
+    <section class="cartao">
+      <h2>Envio</h2>
+      <p>Fechado em <%= fmt(l.enviado_em.slice(0, 10)) %> · hash <span class="mono"><%= l.hash %></span></p>
+      <form method="post" action="/financeiro/lotes/<%= l.id %>/protocolo">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="campo"><label for="protocolo">Protocolo do portal</label><input type="text" id="protocolo" name="protocolo" value="<%= l.protocolo || '' %>" maxlength="40"></div>
+        <button class="btn btn-sec">Salvar protocolo</button>
+      </form>
+    </section>
+    <section class="cartao">
+      <h2>Pagamento</h2>
+      <% if (l.recebido_em) { %>
+        <p>Recebido em <%= fmt(l.recebido_em) %>: <strong><%= moeda(l.valor_recebido_centavos) %></strong> de <%= moeda(l.valor_guias) %>.</p>
+        <% if (glosas.length) { %><p><a href="/financeiro/glosas">Ver glosas</a></p><% } %>
+      <% } else { %>
+        <p class="sec">Quando o convênio pagar, preencha abaixo o valor pago em cada guia (o demonstrativo de pagamento da operadora traz esse detalhe).</p>
+      <% } %>
+    </section>
+  </div>
+<% } %>
+
+<% const receber = l.enviado_em && !l.recebido_em; %>
+<form class="cartao mt" method="post" action="/financeiro/lotes/<%= l.id %>/receber">
+  <h2>Guias</h2>
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <table class="tabela">
+    <thead><tr><th>Guia</th><th>Atendimento</th><th>Autorização</th><th class="num">Valor</th><% if (receber) { %><th>Pago pelo convênio (R$)</th><th>Glosa: código TISS ou motivo</th><% } else { %><th class="num">Pago</th><th></th><% } %></tr></thead>
+    <tbody>
+    <% for (const g of l.guias) { %>
+      <tr>
+        <td><strong><%= g.id %></strong><br><span class="sec">cart. <%= g.numero_carteira %></span></td>
+        <td><%= fmt(g.inicio) %> · <%= g.paciente_nome %><br><span class="sec"><%= g.profissional_nome %> · TUSS <%= g.codigo_procedimento %></span></td>
+        <td><%= g.numero_guia_operadora || '—' %></td>
+        <td class="valor"><%= moeda(g.valor_centavos) %></td>
+        <% if (receber) { %>
+          <td><input class="preco-input" type="text" inputmode="decimal" name="pago_<%= g.id %>" value="<%= f[`pago_${g.id}`] ?? (g.valor_centavos / 100).toFixed(2).replace('.', ',') %>" aria-label="Valor pago na guia <%= g.id %>"></td>
+          <td><div class="linha-repasse">
+            <input class="cod-input" type="text" name="glosa_codigo_<%= g.id %>" list="codigos-glosa" maxlength="4" value="<%= f[`glosa_codigo_${g.id}`] || '' %>" placeholder="código" aria-label="Código da glosa da guia <%= g.id %>">
+            <input type="text" name="glosa_motivo_<%= g.id %>" maxlength="300" value="<%= f[`glosa_motivo_${g.id}`] || '' %>" placeholder="motivo" aria-label="Motivo da glosa da guia <%= g.id %>">
+          </div></td>
+        <% } else { %>
+          <td class="valor"><%= l.recebido_em ? moeda(g.pago_centavos) : '—' %>
+            <% for (const x of glosaDa(g.id)) { %><br><span class="negativo sec">glosa <%= moeda(x.valor_centavos) %><%= x.codigo ? ' · ' + x.codigo : '' %> · <%= STATUS_GLOSA[x.status] %></span><% } %></td>
+          <td class="direita">
+            <% if (!l.enviado_em) { %>
+            <button class="btn btn-p btn-sec" formaction="/financeiro/guias/<%= g.id %>/remover-lote" data-confirma="Retirar esta guia do lote?">Retirar</button>
+            <% } %>
+          </td>
+        <% } %>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% if (receber) { %>
+    <datalist id="codigos-glosa"><% for (const [k, d] of Object.entries(GLOSAS)) { if (d) { %><option value="<%= k %>"><%= d.slice(0, 90) %></option><% } } %></datalist>
+    <div class="linha mt">
+      <div class="campo"><label for="recebido_em" class="obrig">Data do pagamento</label><input type="date" id="recebido_em" name="recebido_em" value="<%= f.recebido_em || hoje %>" max="<%= hoje %>" required></div>
+    </div>
+    <div class="form-acoes"><button class="btn" data-confirma="Registrar o pagamento do lote? Diferenças viram glosas.">Registrar pagamento</button></div>
+    <p class="nota mt">Se o valor pago for menor que o da guia, a diferença vira glosa e precisa de um código TISS (tabela 38) ou de um motivo.</p>
+  <% } %>
+</form>
+<%- include('../partials/rodape') %>

@@ -1,0 +1,33 @@
+<%- include('../partials/topo') %>
+<% const f = form || {}; %>
+<div class="cab"><div><h1>Medicamentos favoritos</h1><p>Itens que você prescreve com frequência, para inserir nas receitas com um clique.</p></div></div>
+<div class="grade-lateral">
+  <section class="cartao">
+    <% if (!favoritos.length) { %><p class="vazio">Nenhum favorito. Marque "salvar como favorito" ao emitir uma receita ou cadastre ao lado.</p><% } else { %>
+    <table class="tabela">
+      <tbody>
+      <% for (const x of favoritos) { %>
+        <tr>
+          <td><strong><%= x.medicamento %></strong><br><span class="sec"><%= x.posologia %><%= x.quantidade ? ' · ' + x.quantidade : '' %></span></td>
+          <td class="direita">
+            <form method="post" action="/documentos/favoritos/<%= x.id %>/remover" class="inline">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="btn btn-p btn-sec btn-perigo" data-confirma="Remover este favorito?">Remover</button>
+            </form>
+          </td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+  </section>
+  <form class="cartao" method="post" action="/documentos/favoritos">
+    <h2>Novo favorito</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="campo"><label for="medicamento" class="obrig">Medicamento</label><input type="text" id="medicamento" name="medicamento" value="<%= f.medicamento || '' %>" maxlength="200" required placeholder="Ex.: Paracetamol 750 mg, comprimido"></div>
+    <div class="campo"><label for="posologia" class="obrig">Posologia</label><textarea id="posologia" name="posologia" rows="2" maxlength="500" required placeholder="Ex.: 1 comprimido de 6 em 6 horas, se dor ou febre"><%= f.posologia || '' %></textarea></div>
+    <div class="campo"><label for="quantidade">Quantidade</label><input type="text" id="quantidade" name="quantidade" value="<%= f.quantidade || '' %>" maxlength="100" placeholder="Ex.: 1 caixa"></div>
+    <div class="form-acoes"><button class="btn">Salvar</button></div>
+  </form>
+</div>
+<%- include('../partials/rodape') %>

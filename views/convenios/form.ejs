@@ -1,0 +1,102 @@
+<%- include('../partials/topo') %>
+<% const v = (c) => valor(form, cv, c);
+   const reais = (c) => c === null || c === undefined ? '' : (c / 100).toFixed(2).replace('.', ',');
+   const pEd = editarPlano ? planos.find(p => p.id === editarPlano) : null;
+   const vp = (c) => valor(form, pEd ? { ...pEd, copart_valor: pEd.copart_tipo === 'fixo' ? reais(pEd.copart_valor) : String(pEd.copart_valor / 100).replace('.', ',') } : null, c); %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/convenios">Convênios</a> › <%= cv.nome %></div>
+    <h1><%= cv.nome %></h1>
+    <p>Registro ANS <%= cv.registro_ans %><%= cv.ativo ? '' : ' · inativo' %></p>
+  </div>
+</div>
+<div class="grade-2">
+  <form class="cartao" method="post" action="/convenios">
+    <h2>Dados</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="id" value="<%= cv.id %>">
+    <div class="campo"><label for="nome" class="obrig">Nome</label><input type="text" id="nome" name="nome" value="<%= v('nome') %>" maxlength="100" required></div>
+    <div class="linha">
+      <div class="campo"><label for="registro_ans" class="obrig">Registro ANS</label><input type="text" id="registro_ans" name="registro_ans" value="<%= v('registro_ans') %>" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" required></div>
+      <div class="campo"><label for="prazo" class="obrig">Prazo de pagamento (dias)</label><input type="number" id="prazo" name="prazo_pagamento_dias" min="0" max="365" value="<%= v('prazo_pagamento_dias') %>" required></div>
+    </div>
+    <div class="campo"><label for="codigo_prestador">Código da clínica na operadora</label><input type="text" id="codigo_prestador" name="codigo_prestador" value="<%= v('codigo_prestador') %>" maxlength="14">
+      <small>Se vazio, o XML TISS usa o CNPJ da clínica.</small></div>
+    <div class="campo"><label class="check"><input type="checkbox" name="exige_autorizacao" value="1" <%= String(v('exige_autorizacao')) === '1' ? 'checked' : '' %>> Exige autorização (número da guia da operadora)</label></div>
+    <div class="campo"><label class="check"><input type="checkbox" name="ativo" value="1" <%= cv.ativo ? 'checked' : '' %>> Ativo (aparece no agendamento)</label></div>
+    <div class="form-acoes"><button class="btn">Salvar</button><a href="/convenios">Voltar</a></div>
+  </form>
+
+  <section class="cartao" id="planos">
+    <h2>Planos e coparticipação</h2>
+    <% if (!planos.length) { %><p class="vazio">Cadastre ao menos um plano para registrar carteirinhas.</p><% } else { %>
+    <table class="tabela">
+      <tbody>
+      <% for (const p of planos) { %>
+        <tr class="<%= p.ativo ? '' : 'inativo' %>">
+          <td><strong><%= p.nome %></strong><%= p.ativo ? '' : ' (inativo)' %></td>
+          <td><%= descreverCopart(p) %></td>
+          <td class="direita"><a class="btn btn-p btn-sec" href="/convenios/<%= cv.id %>?plano=<%= p.id %>#planos">Editar</a></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+    <form method="post" action="/convenios/<%= cv.id %>/planos" class="mt">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <% if (pEd) { %><input type="hidden" name="plano_id" value="<%= pEd.id %>"><% } %>
+      <fieldset>
+        <legend><%= pEd ? `Editar plano ${pEd.nome}` : 'Novo plano' %></legend>
+        <div class="campo"><label for="plano-nome" class="obrig">Nome do plano</label><input type="text" id="plano-nome" name="nome" value="<%= vp('nome') %>" maxlength="80" required></div>
+        <div class="linha">
+          <div class="campo"><label for="copart_tipo">Coparticipação</label>
+            <select id="copart_tipo" name="copart_tipo">
+              <% for (const [k, r] of [['nenhuma', 'Nenhuma'], ['percentual', '% do valor da consulta'], ['fixo', 'Valor fixo (R$)']]) { %>
+                <option value="<%= k %>" <%= vp('copart_tipo') === k ? 'selected' : '' %>><%= r %></option><% } %>
+            </select></div>
+          <div class="campo"><label for="copart_valor">Valor</label><input type="text" id="copart_valor" name="copart_valor" inputmode="decimal" value="<%= vp('copart_valor') %>" placeholder="Ex.: 30 ou 25,00"></div>
+        </div>
+        <% if (pEd) { %><div class="campo"><label class="check"><input type="checkbox" name="ativo" value="1" <%= pEd.ativo ? 'checked' : '' %>> Ativo</label></div><% } %>
+      </fieldset>
+      <div class="form-acoes"><button class="btn btn-sec"><%= pEd ? 'Salvar plano' : 'Adicionar plano' %></button><% if (pEd) { %><a href="/convenios/<%= cv.id %>#planos">Cancelar edição</a><% } %></div>
+      <p class="nota mt">A coparticipação é cobrada do paciente na recepção; o restante é faturado ao convênio.</p>
+    </form>
+  </section>
+
+  <form class="cartao" method="post" action="/convenios/<%= cv.id %>/precos" id="valores">
+    <h2>Valores por especialidade</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <table class="tabela">
+      <thead><tr><th>Especialidade</th><th>Valor (R$)</th><th>Tabela</th><th>Código</th></tr></thead>
+      <tbody>
+      <% for (const e of precos) { %>
+        <tr>
+          <td><label for="valor_<%= e.id %>"><%= e.nome %></label></td>
+          <td><input class="preco-input" type="text" inputmode="decimal" id="valor_<%= e.id %>" name="valor_<%= e.id %>" value="<%= reais(e.valor_centavos) %>" placeholder="não atende"></td>
+          <td><select name="tabela_<%= e.id %>" aria-label="Tabela TISS de <%= e.nome %>">
+            <% for (const [k, r] of [['22', '22 · TUSS'], ['18', '18 · TUSS taxas'], ['19', '19 · TUSS materiais'], ['20', '20 · TUSS medicamentos'], ['90', '90 · Própria pacotes'], ['98', '98 · Própria'], ['00', '00 · Própria operadora']]) { %>
+              <option value="<%= k %>" <%= (e.codigo_tabela || '22') === k ? 'selected' : '' %>><%= r %></option><% } %>
+          </select></td>
+          <td><input class="cod-input" type="text" name="proc_<%= e.id %>" value="<%= e.codigo_procedimento || '10101012' %>" maxlength="10" aria-label="Código do procedimento de <%= e.nome %>"></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <div class="form-acoes mt"><button class="btn">Salvar valores</button></div>
+    <p class="nota mt">Valor total pago pela consulta (convênio + coparticipação). Sem valor, a especialidade não pode ser agendada por este convênio.
+      O código TUSS 10101012 é "Consulta em consultório"; confirme com a operadora.</p>
+  </form>
+
+  <form class="cartao" method="post" action="/convenios/<%= cv.id %>/credenciados" id="credenciados">
+    <h2>Profissionais credenciados</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="checks campo">
+      <% for (const p of profissionais) { %>
+        <label class="check"><input type="checkbox" name="profissionais" value="<%= p.id %>" <%= p.credenciado ? 'checked' : '' %>> <%= p.nome %></label>
+      <% } %>
+      <% if (!profissionais.length) { %><span class="sec">Nenhum profissional ativo.</span><% } %>
+    </div>
+    <div class="form-acoes"><button class="btn btn-sec">Salvar credenciamento</button></div>
+  </form>
+</div>
+<%- include('../partials/rodape') %>

@@ -1,0 +1,78 @@
+<%- include('../partials/topo') %>
+<% const f = form || {}; const v = (k) => valor(form, editar ? { ...editar, valor: (editar.valor_centavos / 100).toFixed(2).replace('.', ',') } : null, k);
+   const STATUS_D = { pendente: 'Pendente', paga: 'Paga', cancelada: 'Cancelada' }; %>
+<div class="cab">
+  <div><h1>Despesas</h1><p>Contas a pagar da clínica.</p></div>
+  <form class="acoes filtros" method="get" action="/financeiro/despesas">
+    <div class="campo"><label for="mes">Mês de vencimento</label><input type="month" id="mes" name="mes" value="<%= mes %>"></div>
+    <div class="campo"><label for="status">Situação</label>
+      <select id="status" name="status"><option value="">Todas</option>
+        <% for (const [k, r] of Object.entries(STATUS_D)) { %><option value="<%= k %>" <%= status === k ? 'selected' : '' %>><%= r %></option><% } %>
+      </select></div>
+    <button class="btn btn-sec">Filtrar</button>
+  </form>
+</div>
+<%- include('abas') %>
+<div class="kpis">
+  <div class="kpi atencao"><div class="n"><%= moeda(totalPendente) %></div><div class="r">Pendente</div></div>
+  <div class="kpi"><div class="n"><%= moeda(totalPago) %></div><div class="r">Pago</div></div>
+</div>
+<div class="grade-lateral">
+  <section class="cartao">
+    <% if (!despesas.length) { %><p class="vazio">Nenhuma despesa neste mês.</p><% } else { %>
+    <table class="tabela">
+      <thead><tr><th>Vencimento</th><th>Descrição</th><th>Situação</th><th class="num">Valor</th><th></th></tr></thead>
+      <tbody>
+      <% for (const d of despesas) { const vencida = d.status === 'pendente' && d.vencimento < hoje; %>
+        <tr class="<%= vencida ? 'vencida' : '' %> <%= d.status === 'cancelada' ? 'inativo' : '' %>">
+          <td><%= fmt(d.vencimento) %><% if (vencida) { %><br><span class="negativo sec">Vencida</span><% } %></td>
+          <td><strong><%= d.descricao %></strong><br><span class="sec"><%= d.categoria %><%= d.observacao ? ' · ' + d.observacao : '' %></span></td>
+          <td><span class="status fin-<%= d.status === 'pendente' ? 'pendente' : d.status === 'paga' ? 'paga' : 'cancelada' %>"><%= STATUS_D[d.status] %></span>
+            <% if (d.pago_em) { %><br><span class="sec"><%= fmt(d.pago_em) %><%= d.forma ? ' · ' + d.forma : '' %></span><% } %></td>
+          <td class="valor"><%= moeda(d.valor_centavos) %></td>
+          <td class="direita">
+            <% if (d.status === 'pendente') { %>
+              <div class="grupo-btn fim">
+                <form method="post" action="/financeiro/despesas/<%= d.id %>/pagar" class="inline">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <button class="btn btn-p" data-confirma="Registrar o pagamento de <%= moeda(d.valor_centavos) %> hoje (<%= fmt(hoje) %>)?">Pagar</button>
+                </form>
+                <a class="btn btn-p btn-sec" href="/financeiro/despesas?mes=<%= mes %>&editar=<%= d.id %>">Editar</a>
+                <form method="post" action="/financeiro/despesas/<%= d.id %>/cancelar" class="inline">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <button class="btn btn-p btn-perigo" data-confirma="Cancelar esta despesa?">Cancelar</button>
+                </form>
+              </div>
+            <% } %>
+          </td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+  </section>
+
+  <form class="cartao" method="post" action="/financeiro/despesas">
+    <h2><%= editar ? 'Editar despesa' : 'Nova despesa' %></h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% if (editar) { %><input type="hidden" name="id" value="<%= editar.id %>"><% } %>
+    <div class="campo"><label for="descricao" class="obrig">Descrição</label><input type="text" id="descricao" name="descricao" value="<%= v('descricao') %>" maxlength="200" required></div>
+    <div class="campo"><label for="categoria" class="obrig">Categoria</label>
+      <select id="categoria" name="categoria" required><option value="">Selecione…</option>
+        <% for (const c of CATEGORIAS) { %><option <%= v('categoria') === c ? 'selected' : '' %>><%= c %></option><% } %>
+      </select></div>
+    <div class="linha">
+      <div class="campo"><label for="valor" class="obrig">Valor (R$)</label><input type="text" id="valor" name="valor" inputmode="decimal" value="<%= v('valor') %>" required></div>
+      <div class="campo"><label for="vencimento" class="obrig">Vencimento</label><input type="date" id="vencimento" name="vencimento" value="<%= v('vencimento') || hoje %>" required></div>
+    </div>
+    <div class="campo"><label for="obs">Observação</label><input type="text" id="obs" name="observacao" value="<%= v('observacao') %>" maxlength="500"></div>
+    <% if (!editar) { %>
+      <div class="campo"><label class="check"><input type="checkbox" name="ja_paga" value="1" <%= f.ja_paga === '1' ? 'checked' : '' %>> Já está paga (na data de vencimento)</label>
+        <small>Use para lançar despesas pagas em dias anteriores.</small></div>
+      <div class="campo"><label for="forma-d">Forma de pagamento</label><input type="text" id="forma-d" name="forma" value="<%= f.forma || '' %>" maxlength="50" placeholder="Ex.: boleto, transferência"></div>
+    <% } %>
+    <div class="form-acoes"><button class="btn"><%= editar ? 'Salvar' : 'Lançar despesa' %></button><% if (editar) { %><a href="/financeiro/despesas?mes=<%= mes %>">Cancelar edição</a><% } %></div>
+    <p class="nota mt">Despesas não são apagadas: cancele as lançadas por engano. Despesas pagas não podem ser editadas.</p>
+  </form>
+</div>
+<%- include('../partials/rodape') %>

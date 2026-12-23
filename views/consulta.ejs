@@ -1,0 +1,117 @@
+<%- include('partials/topo') %>
+<% const ehProf = usuario.perfil === 'profissional'; const f = form || {}; %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/agenda?data=<%= c.inicio.slice(0, 10) %>&profissional=<%= c.profissional_id %>">Agenda</a> › Consulta</div>
+    <h1><%= c.paciente_nome %></h1>
+    <p><%= DIAS[new Date(c.inicio.replace(' ', 'T')).getDay()] %>, <%= fmt(c.inicio) %>–<%= c.fim.slice(11) %> · <%= c.profissional_nome %></p>
+  </div>
+  <div class="acoes"><%- include('partials/status', { s: c.status }) %></div>
+</div>
+
+<div class="grade-2">
+  <section class="cartao">
+    <h2>Detalhes</h2>
+    <dl class="dl">
+      <dt>Paciente</dt><dd><a href="/pacientes/<%= c.paciente_id %>"><%= c.paciente_nome %></a></dd>
+      <% if (!ehProf && c.paciente_telefone) { %><dt>Telefone</dt><dd><%= c.paciente_telefone %></dd><% } %>
+      <dt>Profissional</dt><dd><%= c.profissional_nome %></dd>
+      <dt>Especialidade</dt><dd><%= c.especialidade_nome || '—' %></dd>
+      <dt>Horário</dt><dd><%= fmt(c.inicio) %> até <%= c.fim.slice(11) %></dd>
+      <% if (c.observacao) { %><dt>Observação</dt><dd><%= c.observacao %></dd><% } %>
+      <dt>Agendada por</dt><dd><%= c.criado_por_nome || '—' %> em <%= fmt(c.criado_em) %></dd>
+    </dl>
+    <% if (acoes.length || ehProf) { %>
+      <div class="form-acoes mt">
+        <%- include('partials/acoes-status', { c, acoes, voltar: '/consultas/' + c.id }) %>
+        <% if (ehProf && ['em_atendimento', 'finalizada'].includes(c.status)) { %>
+          <% if (!temRegistro || c.status === 'em_atendimento') { %>
+            <a class="btn btn-claro btn-p" href="/prontuario/novo?paciente=<%= c.paciente_id %>&consulta=<%= c.id %>">Registrar no prontuário</a>
+          <% } %>
+          <a class="btn btn-sec btn-p" href="/pacientes/<%= c.paciente_id %>/prontuario">Abrir prontuário</a>
+          <a class="btn btn-sec btn-p" href="/pacientes/<%= c.paciente_id %>/documentos/novo?consulta=<%= c.id %>">Emitir receita ou documento</a>
+        <% } %>
+      </div>
+    <% } %>
+  </section>
+
+  <% if (!ehProf) { %>
+  <section class="cartao">
+    <h2>Financeiro</h2>
+    <% if (guia) { %>
+      <dl class="dl">
+        <dt>Convênio</dt><dd><%= guia.convenio_nome %> · <%= guia.plano_nome %></dd>
+        <dt>Carteirinha</dt><dd><%= guia.numero_carteira %></dd>
+        <dt>Valor do convênio</dt><dd><%= moeda(guia.valor_centavos) %></dd>
+        <% if (guia.coparticipacao_centavos) { %><dt>Coparticipação</dt><dd><%= moeda(guia.coparticipacao_centavos) %> (paciente)</dd><% } %>
+        <dt>Guia</dt><dd><span class="status guia-<%= guia.situacao %>"><%= SITUACOES_GUIA[guia.situacao] %></span>
+          <% if (guia.lote_numero) { %><span class="sec"> · lote <%= guia.lote_numero %></span><% } %></dd>
+        <% if (guia.numero_guia_operadora) { %><dt>Autorização</dt><dd><%= guia.numero_guia_operadora %></dd><% } %>
+      </dl>
+      <% if (!guia.cancelada && !guia.enviado_em) { %>
+        <% if (guia.exige_autorizacao && !guia.numero_guia_operadora) { %><p class="aviso aviso-alerta mt">O <%= guia.convenio_nome %> exige autorização. Registre o número da guia da operadora.</p><% } %>
+        <details class="mt" <%= guia.exige_autorizacao && !guia.numero_guia_operadora ? 'open' : '' %>><summary>Autorização e token</summary>
+          <%- include('partials/autorizacao', { g: guia, voltar: '/consultas/' + c.id, TIPOS, AUSENCIA }) %>
+        </details>
+      <% } %>
+      <% if (cobranca) { %><h3 class="mt">Coparticipação</h3><% } %>
+    <% } %>
+    <% if (cobranca) { %>
+      <dl class="dl">
+        <dt>Valor</dt><dd><%= moeda(cobranca.valor_centavos) %><%= cobranca.desconto_centavos ? ' − desconto ' + moeda(cobranca.desconto_centavos) : '' %></dd>
+        <dt>Pago</dt><dd><%= moeda(cobranca.pago_centavos) %></dd>
+        <dt>Situação</dt><dd><span class="status fin-<%= cobranca.situacao %>"><%= SITUACOES[cobranca.situacao] %></span></dd>
+      </dl>
+      <div class="form-acoes mt"><a class="btn btn-sec btn-p" href="/financeiro/cobrancas/<%= cobranca.id %>"><%= ['pendente', 'parcial'].includes(cobranca.situacao) ? 'Receber pagamento' : 'Ver cobrança' %></a></div>
+    <% } else if (guia) { %>
+    <% } else if (['cancelada', 'faltou'].includes(c.status)) { %>
+      <p class="sec">Sem cobrança.</p>
+    <% } else { %>
+      <p class="nota">Esta consulta ainda não tem cobrança (sem preço na tabela no momento do agendamento).</p>
+      <form method="post" action="/financeiro/consultas/<%= c.id %>/cobranca" class="filtros">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="campo"><label for="valor-cob">Valor (R$)</label><input type="text" id="valor-cob" name="valor" inputmode="decimal" required placeholder="250,00"></div>
+        <button class="btn btn-sec">Gerar cobrança</button>
+      </form>
+    <% } %>
+  </section>
+  <% } %>
+
+  <% if (!ehProf && ['agendada', 'confirmada'].includes(c.status)) { %>
+  <section class="cartao">
+    <h2>Remarcar</h2>
+    <form method="post" action="/consultas/<%= c.id %>/remarcar">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="linha">
+        <div class="campo"><label for="data">Nova data</label><input type="date" id="data" name="data" value="<%= f.data || c.inicio.slice(0, 10) %>" required></div>
+        <div class="campo"><label for="hora">Novo horário</label><input type="time" id="hora" name="hora" value="<%= f.hora || c.inicio.slice(11) %>" step="300" required></div>
+      </div>
+      <p class="nota">A duração é mantida e a consulta volta ao status "Agendada" para nova confirmação.</p>
+      <div class="form-acoes"><button class="btn btn-sec">Remarcar consulta</button></div>
+    </form>
+  </section>
+  <% } %>
+
+  <% if (!ehProf && (mensagens.length || ['agendada', 'confirmada'].includes(c.status))) { %>
+  <section class="cartao">
+    <h2>Lembrete por WhatsApp</h2>
+    <% if (!mensagens.length) { %>
+      <p class="sec"><%= c.whatsapp_autorizado ? 'Ainda não enviado. Sai automaticamente na véspera.' : 'O paciente não autorizou lembretes por WhatsApp.' %></p>
+    <% } else { %>
+      <table class="tabela"><tbody>
+      <% for (const m of mensagens) { %>
+        <tr><td><%= fmt(m.criado_em) %><% if (m.consulta_inicio !== c.inicio) { %><br><span class="sec">para o horário antigo, <%= fmt(m.consulta_inicio) %></span><% } %></td>
+          <td><span class="status wpp-<%= m.status %>"><%= WPP.STATUS[m.status] %></span>
+            <% if (m.resposta) { %><br><span class="<%= m.resposta === 'nao_ira' ? 'negativo' : '' %>"><%= WPP.RESPOSTAS[m.resposta] %></span><% if (m.resposta_texto) { %> · "<%= m.resposta_texto %>"<% } %><% } %>
+            <% if (m.status === 'falhou' && m.erro) { %><br><span class="sec negativo"><%= m.erro %></span><% } %></td>
+          <td class="direita"><% if (['nao_ira', 'texto'].includes(m.resposta) && !m.tratado_em) { %>
+            <form method="post" action="/lembretes/<%= m.id %>/tratado" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="/consultas/<%= c.id %>"><button class="btn btn-p btn-sec">Marcar como tratado</button></form>
+          <% } else if (m.tratado_em) { %><span class="sec">Tratado</span><% } %></td></tr>
+      <% } %>
+      </tbody></table>
+    <% } %>
+    <p class="mt"><a href="/lembretes">Ver todos os lembretes</a></p>
+  </section>
+  <% } %>
+</div>
+<%- include('partials/rodape') %>

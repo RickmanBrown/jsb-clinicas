@@ -1,0 +1,22 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="<%= usuario.perfil === 'admin' ? '/financeiro/repasses' : '/financeiro/meu-repasse' %>"><%= usuario.perfil === 'admin' ? 'Repasses' : 'Meu repasse' %></a> › #<%= r.id %></div>
+    <h1>Repasse #<%= r.id %> · <%= moeda(r.valor_centavos) %></h1>
+    <p><%= r.profissional_nome %> · consultas de <%= fmt(r.de) %> a <%= fmt(r.ate) %> · pago em <%= fmt(r.pago_em) %><%= r.forma ? ' (' + r.forma + ')' : '' %> por <%= r.usuario_nome %></p>
+  </div>
+</div>
+<% if (usuario.perfil === 'admin') { %><%- include('abas') %><% } %>
+<section class="cartao">
+  <% if (r.observacao) { %><p class="nota"><%= r.observacao %></p><% } %>
+  <table class="tabela">
+    <thead><tr><th>Consulta</th><th>Paciente</th><th class="num">Recebido</th><th class="num">Repasse</th></tr></thead>
+    <tbody>
+    <% for (const i of r.itens) { %>
+      <tr><td class="sec"><%= fmt(i.inicio) %></td><td><%= i.paciente_nome %></td><td class="valor"><%= moeda(i.pago_centavos) %></td><td class="valor"><%= moeda(i.repasse_centavos) %></td></tr>
+    <% } %>
+    </tbody>
+    <tfoot><tr><td colspan="3"><%= r.qtd_consultas %> consultas</td><td class="valor"><%= moeda(r.valor_centavos) %></td></tr></tfoot>
+  </table>
+</section>
+<%- include('../partials/rodape') %>

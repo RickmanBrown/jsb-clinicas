@@ -1,0 +1,36 @@
+<%- include('../partials/topo') %>
+<% const f = form || {}; %>
+<div class="cab"><div><h1>Modelos de ficha</h1><p>Campos extras do prontuário por especialidade. Um modelo ativo por especialidade.</p></div></div>
+<div class="grade-lateral">
+  <section class="cartao">
+    <table class="tabela">
+      <thead><tr><th>Especialidade</th><th>Modelo</th><th class="num">Campos</th><th class="num">Registros</th><th>Situação</th><th></th></tr></thead>
+      <tbody>
+      <% for (const m of modelos) { %>
+        <tr class="<%= m.ativo ? '' : 'inativo' %>">
+          <td><%= m.especialidade_nome %></td>
+          <td><strong><%= m.nome %></strong></td>
+          <td class="num"><%= m.campos %></td>
+          <td class="num"><%= m.usos %></td>
+          <td><span class="etiqueta <%= m.ativo ? 'ok' : '' %>"><%= m.ativo ? 'Ativo' : 'Inativo' %></span></td>
+          <td class="direita"><a class="btn btn-p btn-sec" href="/modelos/<%= m.id %>">Editar</a></td>
+        </tr>
+      <% } %>
+      <% if (!modelos.length) { %><tr><td colspan="6" class="vazio">Nenhum modelo criado.</td></tr><% } %>
+      </tbody>
+    </table>
+  </section>
+  <form class="cartao" method="post" action="/modelos">
+    <h2>Novo modelo</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="campo"><label for="especialidade_id" class="obrig">Especialidade</label>
+      <select id="especialidade_id" name="especialidade_id" required>
+        <option value="">Selecione…</option>
+        <% for (const e of especialidades) { %><option value="<%= e.id %>" <%= Number(f.especialidade_id) === e.id ? 'selected' : '' %>><%= e.nome %></option><% } %>
+      </select></div>
+    <div class="campo"><label for="nome" class="obrig">Nome do modelo</label><input type="text" id="nome" name="nome" value="<%= f.nome || '' %>" maxlength="120" required placeholder="Ex.: Avaliação inicial"></div>
+    <button class="btn">Criar modelo</button>
+    <p class="nota mt">Se a especialidade já tiver modelo ativo, o novo nasce como rascunho até você ativá-lo.</p>
+  </form>
+</div>
+<%- include('../partials/rodape') %>

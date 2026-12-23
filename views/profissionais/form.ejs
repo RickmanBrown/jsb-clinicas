@@ -1,0 +1,98 @@
+<%- include('../partials/topo') %>
+<% const f = form || {};
+   const v = (c) => valor(form, prof, c);
+   const marc = f.especialidades !== undefined ? [].concat(f.especialidades).map(Number) : marcadas; %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/profissionais">Profissionais</a> › <%= prof ? 'Editar' : 'Novo' %></div>
+    <h1><%= prof ? prof.nome : 'Novo profissional' %></h1>
+  </div>
+</div>
+<div class="grade-2">
+  <form class="cartao" method="post" action="/profissionais">
+    <h2>Dados</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% if (prof) { %><input type="hidden" name="id" value="<%= prof.id %>"><% } %>
+    <div class="campo"><label for="nome" class="obrig">Nome</label><input type="text" id="nome" name="nome" value="<%= v('nome') %>" maxlength="150" required></div>
+    <div class="linha">
+      <div class="campo"><label for="registro">Registro profissional</label><input type="text" id="registro" name="registro" value="<%= v('registro') %>" maxlength="50" placeholder="CRM, CRN, CRP…"></div>
+      <div class="campo"><label for="duracao_consulta" class="obrig">Duração padrão (min)</label><input type="number" id="duracao_consulta" name="duracao_consulta" min="5" max="480" step="5" value="<%= v('duracao_consulta') || 30 %>" required></div>
+    </div>
+    <div class="linha">
+      <div class="campo"><label for="telefone">Telefone</label><input type="text" id="telefone" name="telefone" value="<%= v('telefone') %>" maxlength="30"></div>
+      <div class="campo"><label for="email">E-mail</label><input type="email" id="email" name="email" value="<%= v('email') %>" maxlength="150"></div>
+    </div>
+    <fieldset>
+      <legend>Dados para convênios (TISS)</legend>
+      <div class="linha">
+        <div class="campo"><label for="conselho_tiss">Conselho</label>
+          <select id="conselho_tiss" name="conselho_tiss"><option value="">—</option>
+            <% for (const [k, r] of Object.entries(TISS.CONSELHOS)) { %><option value="<%= k %>" <%= v('conselho_tiss') === k ? 'selected' : '' %>><%= r %></option><% } %>
+          </select></div>
+        <div class="campo"><label for="numero_conselho">Número no conselho</label><input type="text" id="numero_conselho" name="numero_conselho" value="<%= v('numero_conselho') %>" maxlength="15" inputmode="numeric"></div>
+        <div class="campo"><label for="uf_conselho">UF</label>
+          <select id="uf_conselho" name="uf_conselho"><option value="">—</option>
+            <% for (const [uf, cod] of Object.entries(TISS.UFS).sort()) { %><option value="<%= cod %>" <%= v('uf_conselho') === cod ? 'selected' : '' %>><%= uf %></option><% } %>
+          </select></div>
+      </div>
+      <div class="campo"><label for="cbos">CBO (ocupação)</label><input type="text" id="cbos" name="cbos" value="<%= v('cbos') %>" maxlength="6" inputmode="numeric" list="lista-cbos" placeholder="6 dígitos">
+        <datalist id="lista-cbos"><% for (const [k, r] of Object.entries(TISS.CBOS_COMUNS)) { %><option value="<%= k %>"><%= r %></option><% } %></datalist>
+        <small>Exigido nas guias TISS. Ex.: 225125 médico clínico, 223710 nutricionista, 251510 psicólogo clínico.</small></div>
+    </fieldset>
+    <fieldset>
+      <legend class="obrig">Especialidades</legend>
+      <div class="checks campo">
+        <% for (const e of especialidades) { %>
+          <label class="check"><input type="checkbox" name="especialidades" value="<%= e.id %>" <%= marc.includes(e.id) ? 'checked' : '' %>> <%= e.nome %></label>
+        <% } %>
+        <% if (!especialidades.length) { %><span class="sec">Cadastre especialidades primeiro. <a href="/especialidades">Especialidades</a></span><% } %>
+      </div>
+    </fieldset>
+    <% if (prof) { %>
+      <div class="campo"><label class="check"><input type="checkbox" name="ativo" value="1" <%= prof.ativo ? 'checked' : '' %>> Ativo (aparece na agenda)</label></div>
+    <% } %>
+    <div class="form-acoes"><button class="btn">Salvar</button><a href="/profissionais">Voltar</a></div>
+  </form>
+
+  <section class="cartao" id="horarios">
+    <h2>Horários de atendimento</h2>
+    <% if (!prof) { %>
+      <p class="nota">Salve o profissional para definir os horários.</p>
+    <% } else { %>
+      <% if (!horarios.length) { %><p class="vazio">Nenhum horário definido. Sem horários, não é possível agendar.</p><% } else { %>
+      <table class="tabela">
+        <tbody>
+        <% for (const h of horarios) { %>
+          <tr>
+            <td><%= DIAS[h.dia_semana] %></td>
+            <td class="hora"><%= h.hora_inicio %>–<%= h.hora_fim %></td>
+            <td class="direita">
+              <form method="post" action="/profissionais/<%= prof.id %>/horarios/<%= h.id %>/remover" class="inline">
+                <input type="hidden" name="_csrf" value="<%= csrf %>">
+                <button class="btn btn-p btn-perigo" data-confirma="Remover este horário? Consultas já marcadas não serão alteradas.">Remover</button>
+              </form>
+            </td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+      <% } %>
+      <form method="post" action="/profissionais/<%= prof.id %>/horarios" class="mt">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <fieldset>
+          <legend>Adicionar horário</legend>
+          <div class="checks campo">
+            <% [1, 2, 3, 4, 5, 6, 0].forEach(d => { %><label class="check"><input type="checkbox" name="dias" value="<%= d %>"> <%= DIAS[d].slice(0, 3) %></label><% }) %>
+          </div>
+          <div class="linha">
+            <div class="campo"><label for="hora_inicio">Início</label><input type="time" id="hora_inicio" name="hora_inicio" value="08:00" step="300" required></div>
+            <div class="campo"><label for="hora_fim">Fim</label><input type="time" id="hora_fim" name="hora_fim" value="12:00" step="300" required></div>
+          </div>
+        </fieldset>
+        <button class="btn btn-sec">Adicionar</button>
+        <p class="nota mt">Para intervalo de almoço, cadastre dois períodos (ex.: 08:00–12:00 e 13:00–17:00).</p>
+      </form>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/rodape') %>

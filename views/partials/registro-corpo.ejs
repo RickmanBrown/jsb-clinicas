@@ -1,0 +1,12 @@
+<% const ROT_FIXOS = [['queixa', 'Queixa principal'], ['historico', 'Histórico'], ['alergias', 'Alergias'], ['evolucao', 'Evolução'], ['conduta', 'Conduta']];
+   const mostra = (x) => x === 'sim' ? 'Sim' : x === 'nao' ? 'Não' : x; %>
+<dl class="dl">
+  <% for (const [k, rot] of ROT_FIXOS) { if (r[k]) { %><dt><%= rot %></dt><dd><%= r[k] %></dd><% } } %>
+</dl>
+<% if (r.respostas && r.respostas.length) { %>
+  <div class="extras">
+    <dl class="dl">
+      <% for (const x of r.respostas) { %><dt><%= x.rotulo %></dt><dd><%= x.tipo === 'data' ? fmt(x.valor) : mostra(x.valor) %></dd><% } %>
+    </dl>
+  </div>
+<% } %>

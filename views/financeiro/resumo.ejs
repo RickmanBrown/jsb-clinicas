@@ -1,0 +1,64 @@
+<%- include('../partials/topo') %>
+<% const nomeMes = new Date(mes + '-15T12:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); %>
+<div class="cab">
+  <div><h1>Resumo financeiro</h1><p><%= nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1) %> · regime de caixa (pelo dia do pagamento)</p></div>
+  <form class="acoes filtros nav-mes" method="get" action="/financeiro/resumo">
+    <a class="btn btn-sec" href="/financeiro/resumo?mes=<%= mesAnterior %>" aria-label="Mês anterior">‹</a>
+    <input type="month" name="mes" value="<%= mes %>" aria-label="Mês">
+    <a class="btn btn-sec" href="/financeiro/resumo?mes=<%= mesSeguinte %>" aria-label="Próximo mês">›</a>
+    <button class="btn btn-sec">Ir</button>
+  </form>
+</div>
+<%- include('abas') %>
+<div class="kpis">
+  <div class="kpi"><div class="n"><%= moeda(receita) %></div><div class="r">Recebido: <%= moeda(receitaBalcao) %> no balcão + <%= moeda(receitaConvenios) %> de convênios</div></div>
+  <div class="kpi"><div class="n"><%= moeda(despesas) %></div><div class="r">Despesas pagas</div></div>
+  <div class="kpi"><div class="n"><%= moeda(repasses) %></div><div class="r">Repasses pagos</div></div>
+  <div class="kpi destaque"><div class="n"><%= moeda(resultado) %></div><div class="r">Resultado do mês</div></div>
+</div>
+<div class="kpis">
+  <a class="kpi kpi-link" href="/financeiro"><div class="n"><%= moeda(aReceber.t) %></div><div class="r">A receber hoje · <%= aReceber.n %> cobranças em aberto</div></a>
+  <a class="kpi kpi-link <%= aPagar.n ? 'atencao' : '' %>" href="/financeiro/despesas?status=pendente"><div class="n"><%= moeda(aPagar.t) %></div><div class="r">Despesas vencidas ou a vencer em 7 dias · <%= aPagar.n %></div></a>
+  <div class="kpi"><div class="n"><%= moeda(descontos) %></div><div class="r">Descontos concedidos (consultas do mês)</div></div>
+  <div class="kpi"><div class="n"><%= moeda(estornos) %></div><div class="r">Estornos no mês</div></div>
+</div>
+<div class="kpis">
+  <a class="kpi kpi-link" href="/financeiro/convenios"><div class="n"><%= moeda(aReceberConv.t) %></div><div class="r">Convênios a faturar ou receber · <%= aReceberConv.n %> guias</div></a>
+  <a class="kpi kpi-link <%= glosasPendentes.n ? 'atencao' : '' %>" href="/financeiro/glosas"><div class="n"><%= moeda(glosasPendentes.t) %></div><div class="r">Glosas abertas ou em recurso · <%= glosasPendentes.n %></div></a>
+  <div class="kpi"><div class="n"><%= moeda(glosasPerdidas) %></div><div class="r">Glosas perdidas no mês</div></div>
+</div>
+<div class="grade-2">
+  <section class="cartao">
+    <h2>Recebido no balcão por forma</h2>
+    <% if (!porForma.length) { %><p class="vazio">Nenhum recebimento no mês.</p><% } else { %>
+    <table class="tabela"><tbody>
+      <% for (const f of porForma) { %><tr><td><%= FORMAS[f.forma] %></td><td class="valor"><%= moeda(f.total) %></td><td class="num sec"><%= receitaBalcao ? Math.round(100 * f.total / receitaBalcao) : 0 %>%</td></tr><% } %>
+    </tbody></table>
+    <% } %>
+  </section>
+  <section class="cartao">
+    <h2>Recebido por profissional</h2>
+    <% if (!porProf.length) { %><p class="vazio">Nenhum recebimento no mês.</p><% } else { %>
+    <table class="tabela"><tbody>
+      <% for (const p of porProf) { %><tr><td><%= p.nome %></td><td class="num sec"><%= p.consultas %> consultas</td><td class="valor"><%= moeda(p.total) %></td></tr><% } %>
+    </tbody></table>
+    <% } %>
+  </section>
+  <section class="cartao">
+    <h2>Recebido de convênios</h2>
+    <% if (!porConvenio.length) { %><p class="vazio">Nenhum pagamento de convênio no mês.</p><% } else { %>
+    <table class="tabela"><tbody>
+      <% for (const c of porConvenio) { %><tr><td><%= c.nome %></td><td class="valor"><%= moeda(c.total) %></td></tr><% } %>
+    </tbody></table>
+    <% } %>
+  </section>
+  <section class="cartao">
+    <h2>Despesas por categoria</h2>
+    <% if (!despesasCat.length) { %><p class="vazio">Nenhuma despesa paga no mês.</p><% } else { %>
+    <table class="tabela"><tbody>
+      <% for (const d of despesasCat) { %><tr><td><%= d.categoria %></td><td class="valor"><%= moeda(d.total) %></td></tr><% } %>
+    </tbody></table>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/rodape') %>

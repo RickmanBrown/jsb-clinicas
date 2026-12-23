@@ -1,0 +1,22 @@
+<%- include('../partials/topo') %>
+<div class="cab"><div><h1>Autorizações pendentes</h1><p>Consultas por convênios que exigem autorização e ainda não têm o número da guia da operadora.</p></div></div>
+<%- include('../financeiro/abas') %>
+<section class="cartao">
+  <% if (!guias.length) { %><p class="vazio">Nenhuma autorização pendente.</p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Consulta</th><th>Paciente</th><th>Convênio</th><th>Autorização</th></tr></thead>
+    <tbody>
+    <% for (const g of guias) { const atrasada = g.inicio.slice(0, 10) <= hoje; %>
+      <tr class="<%= atrasada ? 'vencida' : '' %>">
+        <td><a href="/consultas/<%= g.consulta_id %>"><%= fmt(g.inicio) %></a><br><span class="sec"><%= g.profissional_nome %></span>
+          <% if (atrasada) { %><br><span class="negativo sec"><%= g.consulta_status === 'finalizada' ? 'Atendida sem autorização' : 'Hoje ou antes' %></span><% } %></td>
+        <td><%= g.paciente_nome %><br><span class="sec">Carteirinha <%= g.numero_carteira %></span></td>
+        <td><%= g.convenio_nome %></td>
+        <td><%- include('../partials/autorizacao', { g, voltar: '/financeiro/autorizacoes', TIPOS, AUSENCIA }) %></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<%- include('../partials/rodape') %>

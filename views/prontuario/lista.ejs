@@ -1,0 +1,48 @@
+<%- include('../partials/topo') %>
+<% const id = idade(p.data_nascimento); %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/pacientes">Meus pacientes</a> › <a href="/pacientes/<%= p.id %>"><%= p.nome %></a> › Prontuário</div>
+    <h1>Prontuário</h1>
+    <p><%= p.nome %><%= id !== null ? ' · ' + id + ' anos' : '' %><%= p.sexo ? ' · ' + p.sexo : '' %></p>
+  </div>
+  <div class="acoes">
+    <a class="btn btn-sec" href="/pacientes/<%= p.id %>/documentos">Receitas e documentos</a>
+    <% if (emAtendimento) { %>
+      <a class="btn" href="/prontuario/novo?paciente=<%= p.id %>&consulta=<%= emAtendimento.id %>">Registrar atendimento de <%= emAtendimento.inicio.slice(11) %></a>
+    <% } else { %>
+      <a class="btn btn-sec" href="/prontuario/novo?paciente=<%= p.id %>">Novo registro avulso</a>
+    <% } %>
+  </div>
+</div>
+
+<% if (alergias.length) { %>
+  <div class="alergia" role="note">
+    <strong>Alergias</strong>
+    <ul>
+      <% for (const a of alergias) { %><li><%= a.texto %> <span class="alergia-fonte">· <%= fmt(a.data).slice(0, 10) %>, <%= a.profissional %></span></li><% } %>
+    </ul>
+  </div>
+<% } %>
+
+<% if (!registros.length) { %>
+  <div class="cartao"><p class="vazio">Nenhum registro no prontuário deste paciente.</p></div>
+<% } %>
+<% for (const r of registros) { %>
+  <article class="registro">
+    <div class="registro-cab">
+      <div>
+        <strong><%= fmt(r.consulta_inicio || r.criado_em) %></strong> · <%= r.especialidade_nome || 'Sem especialidade' %>
+        <div class="sec"><%= r.profissional_nome %><%= r.profissional_registro ? ' · ' + r.profissional_registro : '' %></div>
+      </div>
+      <div class="grupo-btn">
+        <% if (r.total_versoes > 1) { %><a class="etiqueta" href="/prontuario/<%= r.id %>/historico">Versão <%= r.versao %> de <%= r.total_versoes %> · histórico</a><% } %>
+        <a class="btn btn-p btn-sec" href="/prontuario/<%= r.id %>">Abrir</a>
+        <% if (r.profissional_id === meuProf) { %><a class="btn btn-p btn-sec" href="/prontuario/<%= r.id %>/corrigir">Corrigir</a><% } %>
+      </div>
+    </div>
+    <%- include('../partials/registro-corpo', { r }) %>
+  </article>
+<% } %>
+<p class="nota mt">Registros não podem ser apagados. Cada correção gera uma nova versão e as anteriores ficam no histórico. Todo acesso a este prontuário é registrado.</p>
+<%- include('../partials/rodape') %>

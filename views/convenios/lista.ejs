@@ -1,0 +1,42 @@
+<%- include('../partials/topo') %>
+<% const f = form || {}; %>
+<div class="cab">
+  <div><h1>Convênios</h1><p>Operadoras de planos de saúde atendidas pela clínica.</p></div>
+  <div class="acoes"><a class="btn btn-sec" href="/clinica">Dados da clínica (TISS)</a></div>
+</div>
+<div class="grade-lateral">
+  <section class="cartao">
+    <% if (!convenios.length) { %><p class="vazio">Nenhum convênio cadastrado.</p><% } else { %>
+    <table class="tabela">
+      <thead><tr><th>Convênio</th><th>Registro ANS</th><th class="num">Planos</th><th class="num">Credenciados</th><th class="num">Carteirinhas</th><th></th></tr></thead>
+      <tbody>
+      <% for (const c of convenios) { %>
+        <tr class="<%= c.ativo ? '' : 'inativo' %>">
+          <td><a href="/convenios/<%= c.id %>"><strong><%= c.nome %></strong></a>
+            <br><span class="sec"><%= c.exige_autorizacao ? 'Exige autorização' : 'Sem autorização prévia' %> · paga em <%= c.prazo_pagamento_dias %> dias<%= c.ativo ? '' : ' · inativo' %></span></td>
+          <td><%= c.registro_ans %></td>
+          <td class="num"><%= c.planos %></td>
+          <td class="num"><%= c.credenciados %></td>
+          <td class="num"><%= c.carteirinhas %></td>
+          <td class="direita"><a class="btn btn-p btn-sec" href="/convenios/<%= c.id %>">Abrir</a></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+  </section>
+  <form class="cartao" method="post" action="/convenios">
+    <h2>Novo convênio</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="campo"><label for="nome" class="obrig">Nome</label><input type="text" id="nome" name="nome" value="<%= f.nome || '' %>" maxlength="100" required></div>
+    <div class="linha">
+      <div class="campo"><label for="registro_ans" class="obrig">Registro ANS</label><input type="text" id="registro_ans" name="registro_ans" value="<%= f.registro_ans || '' %>" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" required></div>
+      <div class="campo"><label for="prazo" class="obrig">Prazo de pagamento (dias)</label><input type="number" id="prazo" name="prazo_pagamento_dias" min="0" max="365" value="<%= f.prazo_pagamento_dias || 30 %>" required></div>
+    </div>
+    <div class="campo"><label for="codigo_prestador">Código da clínica na operadora</label><input type="text" id="codigo_prestador" name="codigo_prestador" value="<%= f.codigo_prestador || '' %>" maxlength="14">
+      <small>Se vazio, o XML TISS usa o CNPJ da clínica.</small></div>
+    <div class="campo"><label class="check"><input type="checkbox" name="exige_autorizacao" value="1" <%= f.exige_autorizacao === '1' ? 'checked' : '' %>> Exige autorização (número da guia da operadora)</label></div>
+    <div class="form-acoes"><button class="btn">Cadastrar</button></div>
+  </form>
+</div>
+<%- include('../partials/rodape') %>

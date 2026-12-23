@@ -1,0 +1,23 @@
+<%- include('../partials/topo') %>
+<% const v = (c) => valor(form, clinica, c); %>
+<div class="cab">
+  <div><div class="migalha"><a href="/convenios">Convênios</a> › Dados da clínica</div>
+    <h1>Dados da clínica</h1><p>Identificação usada nas guias TISS e no cabeçalho de receitas e documentos.</p></div>
+</div>
+<form class="cartao estreito" method="post" action="/clinica">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="campo"><label for="razao_social">Razão social</label><input type="text" id="razao_social" name="razao_social" value="<%= v('razao_social') %>" maxlength="150"></div>
+  <div class="linha">
+    <div class="campo"><label for="cnpj">CNPJ</label><input type="text" id="cnpj" name="cnpj" value="<%= v('cnpj') %>" maxlength="18" placeholder="00.000.000/0000-00"></div>
+    <div class="campo"><label for="cnes">CNES</label><input type="text" id="cnes" name="cnes" value="<%= v('cnes') %>" maxlength="7" inputmode="numeric" pattern="[0-9]{7}"></div>
+  </div>
+  <div class="campo"><label for="endereco">Endereço</label><input type="text" id="endereco" name="endereco" value="<%= v('endereco') %>" maxlength="200" placeholder="Rua, número, bairro"></div>
+  <div class="linha">
+    <div class="campo"><label for="cidade">Cidade / UF</label><input type="text" id="cidade" name="cidade" value="<%= v('cidade') %>" maxlength="80" placeholder="São Paulo/SP"></div>
+    <div class="campo"><label for="telefone">Telefone</label><input type="text" id="telefone" name="telefone" value="<%= v('telefone') %>" maxlength="30"></div>
+  </div>
+  <div class="form-acoes"><button class="btn">Salvar</button></div>
+  <p class="nota mt">O CNES (Cadastro Nacional de Estabelecimentos de Saúde) tem 7 dígitos e é obrigatório no TISS.
+    O CNPJ é usado quando o convênio não tem um código próprio da clínica. O endereço é obrigatório na receita de controle especial.</p>
+</form>
+<%- include('../partials/rodape') %>

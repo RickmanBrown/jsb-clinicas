@@ -1,0 +1,84 @@
+<%- include('partials/topo') %>
+<% const ehProf = usuario.perfil === 'profissional'; %>
+<div class="cab">
+  <div>
+    <h1><%= ehProf ? 'Meu dia' : 'Painel' %></h1>
+    <p><%= DIAS[new Date().getDay()] %>, <%= fmt(hoje) %></p>
+  </div>
+  <div class="acoes">
+    <a class="btn btn-sec" href="/agenda"><%= ehProf ? 'Ver minha agenda' : 'Abrir agenda' %></a>
+    <% if (!ehProf) { %><a class="btn" href="/pacientes/novo">Novo paciente</a><% } %>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi destaque"><div class="n"><%= doDia.filter(c => c.status !== 'cancelada').length %></div><div class="r">Consultas hoje</div></div>
+  <div class="kpi"><div class="n"><%= contagem.confirmada %></div><div class="r">Confirmadas</div></div>
+  <div class="kpi"><div class="n"><%= contagem.em_atendimento %></div><div class="r">Em atendimento</div></div>
+  <div class="kpi"><div class="n"><%= contagem.finalizada %></div><div class="r">Finalizadas</div></div>
+  <div class="kpi <%= contagem.faltou ? 'atencao' : '' %>"><div class="n"><%= contagem.faltou %></div><div class="r">Faltas hoje</div></div>
+  <div class="kpi"><div class="n"><%= taxaFalta %>%</div><div class="r">Taxa de faltas · 30 dias</div></div>
+  <% if (recebidoHoje !== null) { %><a class="kpi kpi-link" href="/financeiro"><div class="n"><%= moeda(recebidoHoje) %></div><div class="r">Recebido hoje</div></a><% } %>
+</div>
+
+<div class="grade-lateral">
+  <section class="cartao">
+    <div class="cartao-cab"><h2>Consultas do dia</h2><span class="sec"><%= doDia.length %> no total</span></div>
+    <% if (!doDia.length) { %>
+      <p class="vazio">Nenhuma consulta marcada para hoje.</p>
+    <% } else { %>
+      <ul class="lista-consultas">
+        <% for (const c of doDia) { %>
+          <li class="<%= c.status === 'em_atendimento' ? 'agora-li' : '' %>">
+            <span class="hora"><%= c.inicio.slice(11) %></span>
+            <div class="quem-c">
+              <strong><a href="/consultas/<%= c.id %>"><%= c.paciente_nome %></a></strong>
+              <span class="sec"><%= ehProf ? (c.especialidade_nome || '') : c.profissional_nome %><%= !ehProf && c.especialidade_nome ? ' · ' + c.especialidade_nome : '' %></span>
+            </div>
+            <div class="lado"><%- include('partials/status', { s: c.status }) %></div>
+          </li>
+        <% } %>
+      </ul>
+    <% } %>
+  </section>
+
+  <div class="pilha">
+    <section class="cartao">
+      <h2>Próximos atendimentos</h2>
+      <% if (!proximos.length) { %>
+        <p class="vazio">Nada agendado a partir de agora.</p>
+      <% } else { %>
+        <table class="tabela">
+          <tbody>
+          <% for (const c of proximos) { %>
+            <tr>
+              <td class="hora"><%= c.inicio.slice(0, 10) === hoje ? c.inicio.slice(11) : fmt(c.inicio).slice(0, 5) + ' ' + c.inicio.slice(11) %></td>
+              <td><a href="/consultas/<%= c.id %>"><%= c.paciente_nome %></a><% if (!ehProf) { %><br><span class="sec"><%= c.profissional_nome %></span><% } %></td>
+              <td class="direita"><%- include('partials/status', { s: c.status }) %></td>
+            </tr>
+          <% } %>
+          </tbody>
+        </table>
+      <% } %>
+    </section>
+
+    <section class="cartao">
+      <div class="cartao-cab"><h2>Faltas recentes</h2><span class="sec"><%= faltas30 %> em 30 dias</span></div>
+      <% if (!faltas.length) { %>
+        <p class="vazio">Nenhuma falta nos últimos 30 dias.</p>
+      <% } else { %>
+        <table class="tabela">
+          <tbody>
+          <% for (const c of faltas) { %>
+            <tr>
+              <td class="sec"><%= fmt(c.inicio) %></td>
+              <td><a href="/consultas/<%= c.id %>"><%= c.paciente_nome %></a><% if (!ehProf) { %><br><span class="sec"><%= c.profissional_nome %></span><% } %></td>
+            </tr>
+          <% } %>
+          </tbody>
+        </table>
+      <% } %>
+    </section>
+  </div>
+</div>
+<%- include('partials/rodape') %>

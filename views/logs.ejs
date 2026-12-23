@@ -1,0 +1,36 @@
+<%- include('partials/topo') %>
+<% const ROT = { visualizar: 'Visualizou', criar: 'Criou registro', corrigir: 'Corrigiu (nova versão)', historico: 'Viu histórico', negado: 'Acesso negado',
+     documento_emitir: 'Emitiu documento', documento_ver: 'Viu documento', documento_imprimir: 'Imprimiu documento (PDF)', documento_cancelar: 'Cancelou documento' }; %>
+<div class="cab">
+  <div><h1>Log de acesso ao prontuário</h1><p>Registro permanente de quem acessou qual prontuário ou documento clínico e quando. O conteúdo clínico não aparece aqui.</p></div>
+</div>
+<form class="cartao filtros" method="get" action="/logs">
+  <div class="campo"><label for="de">De</label><input type="date" id="de" name="de" value="<%= de %>"></div>
+  <div class="campo"><label for="ate">Até</label><input type="date" id="ate" name="ate" value="<%= ate %>"></div>
+  <div class="campo"><label for="acao">Ação</label>
+    <select id="acao" name="acao"><option value="">Todas</option>
+      <% for (const [k, r] of Object.entries(ROT)) { %><option value="<%= k %>" <%= acao === k ? 'selected' : '' %>><%= r %></option><% } %>
+    </select></div>
+  <button class="btn btn-sec">Filtrar</button>
+</form>
+<section class="cartao">
+  <% if (!logs.length) { %><p class="vazio">Nenhum acesso no período.</p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Data e hora</th><th>Usuário</th><th>Paciente</th><th>Ação</th><th>Detalhe</th><th>IP</th></tr></thead>
+    <tbody>
+    <% for (const l of logs) { %>
+      <tr>
+        <td class="hora"><%= fmt(l.data_hora) %><span class="sec"><%= l.data_hora.slice(16) %></span></td>
+        <td><%= l.usuario_nome || '—' %><br><span class="sec"><%= PERFIS[l.perfil] || '' %></span></td>
+        <td><%= l.paciente_nome || '—' %></td>
+        <td><span class="etiqueta <%= l.acao === 'negado' ? '' : 'ok' %>"><%= ROT[l.acao] || l.acao %></span></td>
+        <td class="sec"><%= l.prontuario_id ? 'Registro #' + l.prontuario_id : l.documento_id ? 'Documento #' + l.documento_id : '' %><%= l.detalhe ? (l.prontuario_id || l.documento_id ? ' · ' : '') + l.detalhe : '' %></td>
+        <td class="sec"><%= l.ip || '' %></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% if (logs.length === 500) { %><p class="nota mt">Exibindo os 500 acessos mais recentes do período. Reduza o intervalo para ver os demais.</p><% } %>
+  <% } %>
+</section>
+<%- include('partials/rodape') %>

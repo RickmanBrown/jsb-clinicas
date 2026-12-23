@@ -1,0 +1,104 @@
+<%- include('../partials/topo') %>
+<% const f = form || {}; const aberta = ['pendente', 'parcial'].includes(c.situacao);
+   const semPagamento = c.pago_centavos === 0 && !pagamentos.length; %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/financeiro">Financeiro</a> › Cobrança</div>
+    <h1><%= c.paciente_nome %></h1>
+    <p><a href="/consultas/<%= c.consulta_id %>">Consulta de <%= fmt(c.inicio) %></a> · <%= c.profissional_nome %><%= c.especialidade_nome ? ' · ' + c.especialidade_nome : '' %></p>
+  </div>
+  <div class="acoes"><span class="status fin-<%= c.situacao %>"><%= SITUACOES[c.situacao] %></span></div>
+</div>
+
+<% if (['cancelada', 'faltou'].includes(c.consulta_status) && c.pago_centavos > 0) { %>
+  <div class="aviso aviso-erro" role="alert">A consulta foi <%= ROTULO_STATUS[c.consulta_status].toLowerCase() %>, mas há <%= moeda(c.pago_centavos) %> pagos. Avalie o estorno.</div>
+<% } %>
+
+<div class="grade-lateral">
+  <div class="pilha">
+    <section class="cartao">
+      <h2>Valores</h2>
+      <table class="tabela">
+        <tbody>
+          <tr><td>Valor da consulta</td><td class="valor"><%= moeda(c.valor_centavos) %></td></tr>
+          <tr><td>Desconto</td><td class="valor <%= c.desconto_centavos ? 'negativo' : '' %>"><%= c.desconto_centavos ? '− ' + moeda(c.desconto_centavos) : moeda(0) %></td></tr>
+          <tr><td><strong>A pagar</strong></td><td class="valor"><strong><%= moeda(c.liquido_centavos) %></strong></td></tr>
+          <tr><td>Pago</td><td class="valor positivo"><%= moeda(c.pago_centavos) %></td></tr>
+        </tbody>
+        <tfoot><tr><td>Saldo em aberto</td><td class="valor"><%= moeda(c.cancelada ? 0 : Math.max(saldo, 0)) %></td></tr></tfoot>
+      </table>
+      <% if (c.cancelada) { %><p class="nota mt">Cobrança cancelada: <%= c.motivo_cancelamento || '' %>.</p><% } %>
+      <% if (c.repasse_id) { %><p class="nota mt">Incluída no repasse #<%= c.repasse_id %> ao profissional (<%= moeda(c.repasse_centavos) %>).</p><% } %>
+    </section>
+
+    <section class="cartao">
+      <h2>Pagamentos</h2>
+      <% if (!pagamentos.length) { %><p class="vazio">Nenhum pagamento registrado.</p><% } else { %>
+      <table class="tabela">
+        <thead><tr><th>Data</th><th>Forma</th><th>Registrado por</th><th class="num">Valor</th><th></th></tr></thead>
+        <tbody>
+        <% for (const p of pagamentos) { %>
+          <tr>
+            <td class="sec"><%= fmt(p.data_hora) %></td>
+            <td><%= FORMAS[p.forma] %><%= p.parcelas > 1 ? ' · ' + p.parcelas + 'x' : '' %><% if (p.estorno_de) { %><br><span class="sec">Estorno: <%= p.motivo %></span><% } %></td>
+            <td><%= p.usuario_nome %></td>
+            <td class="valor <%= p.valor_centavos < 0 ? 'negativo' : '' %>"><%= moeda(p.valor_centavos) %></td>
+            <td class="direita">
+              <% if (!p.estorno_de && !p.estornado_por && !c.repasse_id && caixa && (usuario.perfil === 'admin' || !p.caixa_fechado_em)) { %>
+                <form method="post" action="/financeiro/pagamentos/<%= p.id %>/estornar" class="linha-repasse">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <input type="text" name="motivo" placeholder="Motivo" aria-label="Motivo do estorno" required maxlength="300">
+                  <button class="btn btn-p btn-perigo" data-confirma="Estornar <%= moeda(p.valor_centavos) %>? O estorno sai do caixa atual.">Estornar</button>
+                </form>
+              <% } else if (p.estornado_por) { %><span class="etiqueta">Estornado</span><% } %>
+            </td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+      <% } %>
+    </section>
+  </div>
+
+  <div class="pilha">
+    <% if (aberta) { %>
+    <section class="cartao">
+      <h2>Receber</h2>
+      <% if (!caixa) { %>
+        <p class="nota">O caixa está fechado. <a href="/financeiro/caixa">Abrir caixa</a></p>
+      <% } else { %>
+      <form method="post" action="/financeiro/cobrancas/<%= c.id %>/receber">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="campo"><label for="forma" class="obrig">Forma de pagamento</label>
+          <select id="forma" name="forma" required>
+            <% for (const [k, rot] of Object.entries(FORMAS)) { %><option value="<%= k %>" <%= f.forma === k ? 'selected' : '' %>><%= rot %></option><% } %>
+          </select></div>
+        <div class="linha">
+          <div class="campo"><label for="valor">Valor (R$)</label><input type="text" id="valor" name="valor" inputmode="decimal" value="<%= f.valor || '' %>" placeholder="<%= moeda(saldo) %>">
+            <small>Em branco = saldo total.</small></div>
+          <div class="campo"><label for="parcelas">Parcelas (crédito)</label>
+            <select id="parcelas" name="parcelas"><% for (let i = 1; i <= 12; i++) { %><option <%= Number(f.parcelas) === i ? 'selected' : '' %>><%= i %></option><% } %></select></div>
+        </div>
+        <button class="btn w100">Registrar pagamento</button>
+      </form>
+      <% } %>
+    </section>
+    <% } %>
+
+    <% if (aberta && semPagamento) { %>
+    <section class="cartao">
+      <h2>Ajustar valor</h2>
+      <form method="post" action="/financeiro/cobrancas/<%= c.id %>/ajustar">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="linha">
+          <div class="campo"><label for="aj-valor">Valor (R$)</label><input type="text" id="aj-valor" name="valor" inputmode="decimal" value="<%= f.valor !== undefined && f.desconto !== undefined ? f.valor : (c.valor_centavos / 100).toFixed(2).replace('.', ',') %>" required></div>
+          <div class="campo"><label for="aj-desc">Desconto (R$)</label><input type="text" id="aj-desc" name="desconto" inputmode="decimal" value="<%= f.desconto || (c.desconto_centavos ? (c.desconto_centavos / 100).toFixed(2).replace('.', ',') : '') %>"></div>
+        </div>
+        <button class="btn btn-sec">Salvar valores</button>
+        <p class="nota mt">Só é possível ajustar antes do primeiro pagamento.</p>
+      </form>
+    </section>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/rodape') %>

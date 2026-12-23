@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title><%= titulo %> · JSB Clínicas</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/estilo.css">
+</head>
+<body class="pg-publica">
+<main class="validar">
+  <div class="validar-marca"><%- include('partials/logo') %></div>
+  <section class="cartao">
+    <h1>Verificar documento</h1>
+    <% if (buscou && !r) { %>
+      <div class="aviso aviso-erro" role="alert">Nenhum documento encontrado com o código <strong><%= codigo %></strong>. Confira o código impresso no rodapé do documento.</div>
+    <% } else if (r && r.cancelado_em) { %>
+      <div class="aviso aviso-erro" role="alert"><strong>Documento CANCELADO</strong> pelo profissional em <%= fmt(r.cancelado_em) %>. Não deve ser aceito.</div>
+    <% } else if (r) { %>
+      <div class="aviso aviso-ok" role="status"><strong>Documento autêntico</strong>, emitido pelo sistema da clínica e válido (não cancelado).</div>
+    <% } %>
+    <% if (r) { %>
+      <dl class="dl">
+        <dt>Documento</dt><dd><%= r.tipo %></dd>
+        <dt>Emitido em</dt><dd><%= fmt(r.emitido_em) %></dd>
+        <dt>Profissional</dt><dd><%= r.profissional.nome %><br><span class="sec"><%= r.profissional.registro %></span></dd>
+        <dt>Clínica</dt><dd><%= r.clinica %></dd>
+        <dt>Paciente</dt><dd><%= r.paciente %> <span class="sec">(iniciais)</span></dd>
+        <dt>Código</dt><dd class="mono"><%= r.codigo %></dd>
+      </dl>
+      <p class="nota mt">Por sigilo, esta página não mostra o conteúdo do documento. Compare os dados acima com o papel apresentado.</p>
+    <% } %>
+    <form method="get" action="/validar" class="filtros mt">
+      <div class="campo"><label for="codigo">Código de verificação</label><input type="text" id="codigo" name="codigo" placeholder="XXXX-XXXX-XXXX" maxlength="20" required></div>
+      <button class="btn btn-sec">Verificar</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

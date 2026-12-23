@@ -1,0 +1,56 @@
+<%- include('../partials/topo') %>
+<div class="cab"><div><h1>Faturamento de convênios</h1><p>Guias prontas viram lotes; o lote enviado gera o XML TISS para o portal da operadora.</p></div></div>
+<%- include('../financeiro/abas') %>
+<section class="cartao">
+  <h2>Por convênio</h2>
+  <% if (!resumo.length) { %><p class="vazio">Nenhum convênio cadastrado. <a href="/convenios">Cadastrar</a></p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Convênio</th><th class="num">Prontas para faturar</th><th class="num">Sem autorização</th><th class="num">Enviadas, a receber</th><th class="num">Com glosa</th><th></th></tr></thead>
+    <tbody>
+    <% for (const c of resumo) { %>
+      <tr>
+        <td><strong><%= c.nome %></strong></td>
+        <td class="num"><%= c.prontas || 0 %><% if (c.prontas) { %><br><span class="sec"><%= moeda(c.valor_prontas) %></span><% } %></td>
+        <td class="num"><% if (c.sem_autorizacao) { %><a class="negativo" href="/financeiro/autorizacoes"><%= c.sem_autorizacao %></a><% } else { %>0<% } %></td>
+        <td class="valor"><%= moeda(c.a_receber) %></td>
+        <td class="num"><% if (c.com_glosa) { %><a href="/financeiro/glosas"><%= c.com_glosa %></a><% } else { %>0<% } %></td>
+        <td class="direita">
+          <% if (c.prontas) { %>
+          <form method="post" action="/financeiro/convenios/<%= c.id %>/lotes" class="inline">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="btn btn-p">Criar lote</button>
+          </form>
+          <% } %>
+        </td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <p class="nota mt">Uma guia fica pronta quando a consulta é finalizada (e autorizada, se o convênio exigir).</p>
+  <% } %>
+</section>
+<section class="cartao mt">
+  <h2>Lotes</h2>
+  <% if (!lotes.length) { %><p class="vazio">Nenhum lote criado.</p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Lote</th><th>Convênio</th><th>Situação</th><th class="num">Guias</th><th class="num">Valor</th><th class="num">Recebido</th></tr></thead>
+    <tbody>
+    <% for (const l of lotes) {
+         const previsto = l.enviado_em && !l.recebido_em ? somarDias(l.enviado_em.slice(0, 10), l.prazo_pagamento_dias) : null; %>
+      <tr>
+        <td><a href="/financeiro/lotes/<%= l.id %>"><strong>Nº <%= l.numero %></strong></a><br><span class="sec">criado <%= fmt(l.criado_em.slice(0, 10)) %></span></td>
+        <td><%= l.convenio_nome %></td>
+        <td><% if (l.recebido_em) { %><span class="status fin-paga">Recebido <%= fmt(l.recebido_em) %></span>
+            <% } else if (l.enviado_em) { %><span class="status fin-parcial">Enviado <%= fmt(l.enviado_em.slice(0, 10)) %></span>
+              <br><span class="sec <%= previsto < hoje ? 'negativo' : '' %>">previsto até <%= fmt(previsto) %></span>
+            <% } else { %><span class="status fin-pendente">Aberto</span><% } %></td>
+        <td class="num"><%= l.qtd %></td>
+        <td class="valor"><%= moeda(l.valor_guias) %></td>
+        <td class="valor"><%= l.recebido_em ? moeda(l.valor_recebido_centavos) : '—' %><% if (l.glosado) { %><br><span class="negativo sec">glosa <%= moeda(l.glosado) %></span><% } %></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<%- include('../partials/rodape') %>

@@ -1,0 +1,22 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div><h1>Usuários</h1><p>Contas de acesso e perfis.</p></div>
+  <div class="acoes"><a class="btn" href="/usuarios/novo">Novo usuário</a></div>
+</div>
+<section class="cartao">
+  <table class="tabela">
+    <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    <% for (const x of usuarios) { %>
+      <tr class="<%= x.ativo ? '' : 'inativo' %>">
+        <td><strong><%= x.nome %></strong><% if (x.profissional_nome) { %><br><span class="sec">Profissional: <%= x.profissional_nome %></span><% } %></td>
+        <td><%= x.email %></td>
+        <td><%= PERFIS[x.perfil] %></td>
+        <td><span class="etiqueta <%= x.ativo ? 'ok' : '' %>"><%= x.ativo ? 'Ativo' : 'Desativado' %></span></td>
+        <td class="direita"><a class="btn btn-p btn-sec" href="/usuarios/<%= x.id %>">Editar</a></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+</section>
+<%- include('../partials/rodape') %>

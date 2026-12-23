@@ -1,0 +1,158 @@
+<%- include('partials/topo') %>
+<% const ehProf = usuario.perfil === 'profissional';
+   const q = (d, extra = '') => `/agenda?data=${d}${prof ? '&profissional=' + prof.id : ''}${extra}`;
+   const voltar = q(data);
+   const f = form || {}; %>
+<div class="cab">
+  <div>
+    <h1><%= ehProf ? 'Minha agenda' : 'Agenda' %></h1>
+    <p><%= diaSemana %>, <%= fmt(data) %><%= data === hoje ? ' · hoje' : '' %><%= prof && !ehProf ? ' · ' + prof.nome : '' %></p>
+  </div>
+  <form class="filtros" method="get" action="/agenda">
+    <% if (!ehProf) { %>
+      <div class="campo">
+        <label for="profissional">Profissional</label>
+        <select id="profissional" name="profissional" data-auto>
+          <% for (const p of profissionais) { %><option value="<%= p.id %>" <%= prof && p.id === prof.id ? 'selected' : '' %>><%= p.nome %></option><% } %>
+        </select>
+      </div>
+    <% } %>
+    <div class="campo"><label for="data">Data</label><input type="date" id="data" name="data" value="<%= data %>"></div>
+    <div class="dia-nav">
+      <a class="btn btn-sec" href="<%= q(anterior) %>" aria-label="Dia anterior">‹</a>
+      <a class="btn btn-sec" href="<%= q(hoje) %>">Hoje</a>
+      <a class="btn btn-sec" href="<%= q(seguinte) %>" aria-label="Próximo dia">›</a>
+      <button class="btn btn-sec">Ir</button>
+    </div>
+  </form>
+</div>
+
+<% if (!prof) { %>
+  <div class="cartao"><p class="vazio">Nenhum profissional ativo cadastrado.<% if (usuario.perfil === 'admin') { %> <a href="/profissionais/novo">Cadastrar profissional</a><% } %></p></div>
+<% } else { %>
+<div class="<%= ehProf ? '' : 'grade-lateral' %>">
+  <div class="pilha">
+    <section class="cartao">
+      <div class="cartao-cab"><h2>Horários</h2><span class="sec">Duração padrão: <%= prof.duracao_consulta %> min</span></div>
+      <% if (!grade.length) { %>
+        <p class="vazio">Sem expediente neste dia.</p>
+      <% } else { %>
+        <div class="grade-horarios">
+          <% for (const g of grade) { %>
+            <% if (g.consulta) { %>
+              <a class="slot ocupado" href="/consultas/<%= g.consulta.id %>" title="<%= g.consulta.paciente_nome %>"><%= g.hora %><small><%= g.consulta.paciente_nome.split(' ')[0] %></small></a>
+            <% } else if (g.livre && !ehProf) { %>
+              <a class="slot livre <%= horaSel === g.hora ? 'sel' : '' %>" href="<%= q(data, '&hora=' + g.hora) %>#agendar"><%= g.hora %></a>
+            <% } else { %>
+              <span class="slot <%= g.passado ? 'passado' : 'livre' %>"><%= g.hora %></span>
+            <% } %>
+          <% } %>
+        </div>
+        <div class="legenda"><span><i class="l-livre"></i>Livre</span><span><i class="l-ocup"></i>Ocupado</span><% if (!ehProf) { %><span>Clique num horário livre para agendar.</span><% } %></div>
+      <% } %>
+    </section>
+
+    <section class="cartao">
+      <div class="cartao-cab"><h2>Consultas</h2><span class="sec"><%= consultas.length %> no dia</span></div>
+      <% if (!consultas.length) { %>
+        <p class="vazio">Nenhuma consulta neste dia.</p>
+      <% } else { %>
+        <ul class="lista-consultas">
+          <% for (const c of consultas) { %>
+            <li class="<%= c.status === 'em_atendimento' ? 'agora-li' : '' %>">
+              <span class="hora"><%= c.inicio.slice(11) %></span>
+              <div class="quem-c">
+                <strong><a href="/consultas/<%= c.id %>"><%= c.paciente_nome %></a></strong>
+                <span class="sec"><%= c.inicio.slice(11) %>–<%= c.fim.slice(11) %><%= c.especialidade_nome ? ' · ' + c.especialidade_nome : '' %><%= c.paciente_telefone && !ehProf ? ' · ' + c.paciente_telefone : '' %></span>
+                <% if (c.convenio_nome && !c.guia_cancelada) { %><span class="sec conv-linha">Convênio: <%= c.convenio_nome %><% if (!ehProf && c.exige_autorizacao && !c.numero_guia_operadora && !['cancelada', 'faltou'].includes(c.status)) { %> · <span class="negativo">sem autorização</span><% } %></span><% } %>
+                <% if (!ehProf && c.wpp_status && ['agendada', 'confirmada'].includes(c.status)) { %><span class="sec conv-linha">WhatsApp: <% if (c.wpp_resposta === 'confirmou') { %>paciente confirmou<% } else if (c.wpp_resposta === 'nao_ira') { %><span class="negativo">avisou que não vai</span><% } else if (c.wpp_resposta === 'texto') { %>respondeu com mensagem<% } else if (c.wpp_status === 'falhou') { %><span class="negativo">lembrete falhou</span><% } else { %>lembrete <%= c.wpp_status === 'simulada' ? 'simulado' : c.wpp_status %><% } %></span><% } %>
+              </div>
+              <div class="lado">
+                <%- include('partials/status', { s: c.status }) %>
+                <%- include('partials/acoes-status', { c, acoes: c.acoes, voltar }) %>
+                <% if (ehProf && ['em_atendimento', 'finalizada'].includes(c.status)) { %>
+                  <a class="btn btn-p btn-sec" href="/pacientes/<%= c.paciente_id %>/prontuario">Prontuário</a>
+                <% } %>
+              </div>
+            </li>
+          <% } %>
+        </ul>
+      <% } %>
+    </section>
+  </div>
+
+  <% if (!ehProf) { %>
+  <section class="cartao" id="agendar">
+    <h2>Agendar consulta</h2>
+    <% if (!grade.length) { %>
+      <p class="nota">O profissional não atende neste dia. Escolha outra data.</p>
+    <% } else { %>
+    <form method="post" action="/consultas">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="profissional_id" value="<%= prof.id %>">
+      <input type="hidden" name="data" value="<%= data %>">
+      <div class="campo">
+        <label for="busca-paciente" class="obrig">Paciente</label>
+        <input type="search" id="busca-paciente" placeholder="Filtrar por nome…" aria-label="Filtrar pacientes" autocomplete="off">
+        <select id="paciente_id" name="paciente_id" required class="mt" size="1">
+          <option value="">Selecione…</option>
+          <% const selPac = Number(f.paciente_id) || pacienteSel; %>
+          <% for (const p of pacientes) { %><option value="<%= p.id %>" <%= selPac === p.id ? 'selected' : '' %>><%= p.nome %><%= p.cpf ? ' — ' + p.cpf : '' %></option><% } %>
+        </select>
+        <small><a href="/pacientes/novo">Cadastrar novo paciente</a></small>
+      </div>
+      <div class="linha">
+        <div class="campo">
+          <label for="hora" class="obrig">Horário</label>
+          <input type="time" id="hora" name="hora" value="<%= f.hora || horaSel %>" step="300" required>
+        </div>
+        <div class="campo">
+          <label for="duracao">Duração (min)</label>
+          <input type="number" id="duracao" name="duracao" min="5" max="480" step="5" value="<%= f.duracao || prof.duracao_consulta %>">
+        </div>
+      </div>
+      <% if (especialidades.length > 1) { %>
+        <div class="campo">
+          <label for="especialidade_id">Especialidade</label>
+          <select id="especialidade_id" name="especialidade_id">
+            <% for (const e of especialidades) { %><option value="<%= e.id %>" <%= Number(f.especialidade_id) === e.id ? 'selected' : '' %>><%= e.nome %><%= e.preco !== null ? ' — ' + moeda(e.preco) : '' %></option><% } %>
+          </select>
+        </div>
+      <% } else if (especialidades.length === 1) { %>
+        <input type="hidden" name="especialidade_id" value="<%= especialidades[0].id %>">
+        <p class="sec">Especialidade: <%= especialidades[0].nome %></p>
+      <% } %>
+      <% const precos = especialidades.filter(e => e.preco !== null); %>
+      <% if (convenios.length) { %>
+      <div class="campo">
+        <label for="convenio_id">Atendimento</label>
+        <select id="convenio_id" name="convenio_id" data-alterna="convenio">
+          <option value="">Particular</option>
+          <% for (const cv of convenios) { %><option value="<%= cv.id %>" <%= Number(f.convenio_id) === cv.id ? 'selected' : '' %>><%= cv.nome %><%= cv.exige_autorizacao ? ' (exige autorização)' : '' %></option><% } %>
+        </select>
+        <small>Por convênio, o paciente precisa de carteirinha ativa; a coparticipação do plano é cobrada na recepção.</small>
+      </div>
+      <div class="campo so-convenio">
+        <label for="numero_guia_operadora">Nº da autorização (se já tiver)</label>
+        <input type="text" id="numero_guia_operadora" name="numero_guia_operadora" maxlength="20" value="<%= f.numero_guia_operadora || '' %>">
+      </div>
+      <% } %>
+      <div class="campo so-particular">
+        <label for="valor">Valor da consulta (R$)</label>
+        <input type="text" id="valor" name="valor" inputmode="decimal" value="<%= f.valor || '' %>"
+               placeholder="<%= precos.length ? 'Tabela: ' + precos.map(e => moeda(e.preco)).join(' / ') : 'Sem preço na tabela' %>">
+        <small><%= precos.length ? 'Deixe em branco para usar o preço da tabela.' : 'Sem preço na tabela: informe o valor ou a cobrança não será gerada.' %></small>
+      </div>
+      <div class="campo">
+        <label for="observacao">Observação para a recepção</label>
+        <input type="text" id="observacao" name="observacao" maxlength="500" value="<%= f.observacao || '' %>" placeholder="Ex.: primeira consulta, retorno…">
+      </div>
+      <div class="form-acoes"><button class="btn">Agendar</button></div>
+      <p class="nota mt">O sistema recusa horários fora do expediente e sobreposições com outras consultas do profissional ou do paciente.</p>
+    </form>
+    <% } %>
+  </section>
+  <% } %>
+</div>
+<% } %>
+<%- include('partials/rodape') %>

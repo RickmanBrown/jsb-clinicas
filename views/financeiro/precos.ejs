@@ -1,0 +1,38 @@
+<%- include('../partials/topo') %>
+<% const reais = (c) => c === null || c === undefined ? '' : (c / 100).toFixed(2).replace('.', ','); %>
+<div class="cab"><div><h1>Preços e repasses</h1><p>Preço da consulta por profissional e especialidade, e quanto cabe ao profissional.</p></div></div>
+<%- include('abas') %>
+<form class="cartao" method="post" action="/financeiro/precos">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <table class="tabela">
+    <thead><tr><th>Profissional</th><th>Especialidade</th><th>Preço (R$)</th><th>Repasse ao profissional</th></tr></thead>
+    <tbody>
+    <% for (const p of profissionais) { %>
+      <% p.especialidades.forEach((e, i) => { %>
+        <tr>
+          <% if (i === 0) { %><td rowspan="<%= p.especialidades.length %>"><strong><%= p.nome %></strong></td><% } %>
+          <td><label for="preco_<%= p.id %>_<%= e.id %>" class="sec"><%= e.nome %></label></td>
+          <td><input class="preco-input" type="text" inputmode="decimal" id="preco_<%= p.id %>_<%= e.id %>" name="preco_<%= p.id %>_<%= e.id %>" value="<%= reais(e.valor_centavos) %>" placeholder="sem preço"></td>
+          <% if (i === 0) { %>
+          <td rowspan="<%= p.especialidades.length %>">
+            <div class="linha-repasse">
+              <select name="repasse_tipo_<%= p.id %>" aria-label="Tipo de repasse de <%= p.nome %>">
+                <option value="percentual" <%= p.repasse_tipo === 'percentual' ? 'selected' : '' %>>% do recebido</option>
+                <option value="fixo" <%= p.repasse_tipo === 'fixo' ? 'selected' : '' %>>R$ por consulta</option>
+              </select>
+              <input type="text" inputmode="decimal" name="repasse_valor_<%= p.id %>" aria-label="Valor do repasse de <%= p.nome %>"
+                     value="<%= p.repasse_tipo === 'fixo' ? reais(p.repasse_valor) : String(p.repasse_valor / 100).replace('.', ',') %>">
+            </div>
+          </td>
+          <% } %>
+        </tr>
+      <% }) %>
+    <% } %>
+    <% if (!profissionais.length) { %><tr><td colspan="4" class="vazio">Nenhum profissional ativo.</td></tr><% } %>
+    </tbody>
+  </table>
+  <div class="form-acoes mt"><button class="btn">Salvar</button></div>
+  <p class="nota mt">Sem preço, a consulta é agendada sem cobrança e aparece em "Consultas sem cobrança". Alterar o preço não muda cobranças já geradas.
+    O repasse é calculado sobre o valor efetivamente recebido de consultas finalizadas e quitadas; no valor fixo, nunca passa do recebido.</p>
+</form>
+<%- include('../partials/rodape') %>

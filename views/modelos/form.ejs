@@ -1,0 +1,75 @@
+<%- include('../partials/topo') %>
+<% const f = form || {}; const ed = campos.find(c => c.id === editar); %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/modelos">Modelos de ficha</a> › <%= m.especialidade_nome %></div>
+    <h1><%= m.nome %></h1>
+    <p><%= m.especialidade_nome %> · <span class="etiqueta <%= m.ativo ? 'ok' : '' %>"><%= m.ativo ? 'Ativo' : 'Inativo' %></span></p>
+  </div>
+  <div class="acoes">
+    <form method="post" action="/modelos/<%= m.id %>/<%= m.ativo ? 'desativar' : 'ativar' %>" class="inline">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn <%= m.ativo ? 'btn-perigo' : '' %>"><%= m.ativo ? 'Desativar modelo' : 'Ativar modelo' %></button>
+    </form>
+  </div>
+</div>
+
+<div class="grade-lateral">
+  <div class="pilha">
+    <section class="cartao">
+      <h2>Parte fixa (sempre presente)</h2>
+      <p class="sec">Queixa principal · Histórico · Alergias · Evolução · Conduta</p>
+    </section>
+    <section class="cartao">
+      <h2>Campos extras</h2>
+      <% if (!campos.length) { %><p class="vazio">Nenhum campo ainda. Adicione ao lado.</p><% } else { %>
+      <table class="tabela">
+        <thead><tr><th class="num">Ordem</th><th>Campo</th><th>Tipo</th><th>Situação</th><th></th></tr></thead>
+        <tbody>
+        <% for (const c of campos) { %>
+          <tr class="<%= c.ativo ? '' : 'inativo' %>">
+            <td class="num"><%= c.ordem %></td>
+            <td><strong><%= c.rotulo %></strong><%= c.obrigatorio ? ' *' : '' %><% if (c.opcoes) { %><br><span class="sec"><%= c.opcoes %></span><% } %></td>
+            <td><%= TIPOS[c.tipo] %></td>
+            <td><span class="etiqueta <%= c.ativo ? 'ok' : '' %>"><%= c.ativo ? 'Ativo' : 'Desativado' %></span><% if (c.usos) { %><br><span class="sec"><%= c.usos %> respostas</span><% } %></td>
+            <td class="direita"><div class="grupo-btn fim">
+              <a class="btn btn-p btn-sec" href="/modelos/<%= m.id %>?campo=<%= c.id %>">Editar</a>
+              <form method="post" action="/modelos/<%= m.id %>/campos/<%= c.id %>" class="inline">
+                <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="acao" value="alternar">
+                <button class="btn btn-p btn-sec"><%= c.ativo ? 'Desativar' : 'Reativar' %></button>
+              </form>
+            </div></td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+      <p class="nota mt">Campos não são apagados: desative-os. Respostas antigas guardam o nome do campo no momento do registro.</p>
+      <% } %>
+    </section>
+    <form class="cartao" method="post" action="/modelos/<%= m.id %>">
+      <h2>Nome do modelo</h2>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="filtros"><div class="campo"><label for="nome-modelo" class="sr">Nome</label><input type="text" id="nome-modelo" name="nome" value="<%= m.nome %>" maxlength="120" required></div><button class="btn btn-sec">Renomear</button></div>
+    </form>
+  </div>
+
+  <form class="cartao" method="post" action="/modelos/<%= m.id %>/campos<%= ed ? '/' + ed.id : '' %>">
+    <h2><%= ed ? 'Editar campo' : 'Adicionar campo' %></h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% const v = (k) => f[k] !== undefined ? f[k] : (ed ? (ed[k] ?? '') : ''); %>
+    <div class="campo"><label for="rotulo" class="obrig">Nome do campo</label><input type="text" id="rotulo" name="rotulo" value="<%= v('rotulo') %>" maxlength="120" required placeholder="Ex.: Peso (kg)"></div>
+    <div class="campo"><label for="tipo" class="obrig">Tipo</label>
+      <select id="tipo" name="tipo" data-tipo-campo required>
+        <% for (const [k, rot] of Object.entries(TIPOS)) { %><option value="<%= k %>" <%= v('tipo') === k ? 'selected' : '' %>><%= rot %></option><% } %>
+      </select>
+      <% if (ed && ed.usos) { %><small>Campo com respostas: o tipo não pode ser alterado.</small><% } %>
+    </div>
+    <div class="campo opcoes-campo"><label for="opcoes">Opções</label><input type="text" id="opcoes" name="opcoes" value="<%= v('opcoes') %>" placeholder="Opção 1; Opção 2; Opção 3"><small>Separe por ponto e vírgula.</small></div>
+    <div class="linha">
+      <div class="campo"><label for="ordem">Ordem</label><input type="number" id="ordem" name="ordem" value="<%= v('ordem') %>" step="1" placeholder="auto"></div>
+      <div class="campo"><label>&nbsp;</label><label class="check"><input type="checkbox" name="obrigatorio" value="1" <%= (f.rotulo !== undefined ? f.obrigatorio === '1' : ed && ed.obrigatorio) ? 'checked' : '' %>> Obrigatório</label></div>
+    </div>
+    <div class="form-acoes"><button class="btn"><%= ed ? 'Salvar campo' : 'Adicionar campo' %></button><% if (ed) { %><a href="/modelos/<%= m.id %>">Cancelar</a><% } %></div>
+  </form>
+</div>
+<%- include('../partials/rodape') %>

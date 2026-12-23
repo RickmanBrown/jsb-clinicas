@@ -1,0 +1,49 @@
+// Login, logout e troca da própria senha.
+const crypto = require('node:crypto');
+const bcrypt = require('bcryptjs');
+const auth = require('../auth');
+
+module.exports = (app, db) => {
+  app.get('/login', (req, res) => {
+    if (req.usuario) return res.redirect('/');
+    res.render('login', { erro: null, email: '' });
+  });
+
+  app.post('/login', (req, res, next) => {
+    const { email, senha } = req.body;
+    const r = auth.autenticar(db, email, senha, req.ip);
+    if (r.erro) return res.status(401).render('login', { erro: r.erro, email: email || '' });
+    req.session.regenerate((err) => {
+      if (err) return next(err);
+      req.session.usuarioId = r.usuario.id;
+      req.session.csrf = crypto.randomBytes(24).toString('hex');
+      res.redirect('/');
+    });
+  });
+
+  app.post('/sair', (req, res) => {
+    req.session.destroy(() => {
+      res.clearCookie('jsb.sid');
+      res.redirect('/login');
+    });
+  });
+
+  app.get('/conta/senha', auth.exigirLogin, (req, res) => res.render('conta-senha', { titulo: 'Alterar senha', ativo: '' }));
+
+  app.post('/conta/senha', auth.exigirLogin, (req, res) => {
+    const { atual, nova, confirmacao } = req.body;
+    const row = db.prepare('SELECT senha_hash FROM usuario WHERE id = ?').get(req.usuario.id);
+    if (!bcrypt.compareSync(String(atual || ''), row.senha_hash)) {
+      req.avisar('Senha atual incorreta.', 'erro');
+    } else if (String(nova || '').length < 8) {
+      req.avisar('A nova senha deve ter pelo menos 8 caracteres.', 'erro');
+    } else if (nova !== confirmacao) {
+      req.avisar('A confirmação não confere com a nova senha.', 'erro');
+    } else {
+      db.prepare('UPDATE usuario SET senha_hash = ? WHERE id = ?').run(auth.hashSenha(nova), req.usuario.id);
+      req.avisar('Senha alterada.');
+      return res.redirect('/');
+    }
+    res.redirect('/conta/senha');
+  });
+};

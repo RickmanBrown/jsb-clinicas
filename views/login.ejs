@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · JSB Clínicas</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/estilo.css">
+</head>
+<body>
+<div class="login-pg">
+  <section class="login-marca">
+    <div>
+      <%- include('partials/logo') %>
+      <h1>Agenda, pacientes e prontuário em um só lugar.</h1>
+      <p>Sistema de gestão para clínicas de qualquer especialidade.</p>
+    </div>
+    <p class="login-rodape">JSB Clínicas</p>
+  </section>
+  <section class="login-form">
+    <form class="cartao" method="post" action="/login">
+      <h2>Entrar</h2>
+      <p class="sec">Use o e-mail e a senha fornecidos pela administração da clínica.</p>
+      <% if (erro) { %><div class="aviso aviso-erro" role="alert"><%= erro %></div><% } %>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="campo">
+        <label for="email">E-mail</label>
+        <input type="email" id="email" name="email" value="<%= email %>" autocomplete="username" required autofocus>
+      </div>
+      <div class="campo">
+        <label for="senha">Senha</label>
+        <input type="password" id="senha" name="senha" autocomplete="current-password" required>
+      </div>
+      <button class="btn w100">Entrar</button>
+    </form>
+  </section>
+</div>
+</body>
+</html>

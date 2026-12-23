@@ -1,0 +1,107 @@
+<%- include('../partials/topo') %>
+<% const f = form || {}; const aberto = r && !r.fechado_em; %>
+<div class="cab">
+  <div>
+    <% if (verHistorico) { %><div class="migalha"><a href="/financeiro/caixa">Caixa</a> › #<%= r.id %></div><% } %>
+    <h1><%= verHistorico ? 'Caixa #' + r.id : 'Caixa' %></h1>
+    <p><%= r ? (aberto ? 'Aberto' : 'Fechado') + ' · aberto em ' + fmt(r.aberto_em) + ' por ' + r.aberto_por_nome : 'Nenhum caixa aberto' %><%= r && r.fechado_em ? ' · fechado em ' + fmt(r.fechado_em) + ' por ' + r.fechado_por_nome : '' %></p>
+  </div>
+</div>
+<%- include('abas') %>
+
+<% if (!r) { %>
+  <form class="cartao estreito" method="post" action="/financeiro/caixa/abrir">
+    <h2>Abrir caixa</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="campo"><label for="saldo_inicial">Troco inicial em dinheiro (R$)</label>
+      <input type="text" id="saldo_inicial" name="saldo_inicial" inputmode="decimal" value="<%= f.saldo_inicial || '' %>" placeholder="0,00">
+      <% if (ultimo) { %><small>Último caixa fechou com <%= moeda(ultimo.contado_centavos) %> contados na gaveta.</small><% } %></div>
+    <button class="btn">Abrir caixa</button>
+  </form>
+<% } else { %>
+<div class="grade-lateral">
+  <div class="pilha">
+    <section class="cartao">
+      <h2>Totais por forma de pagamento</h2>
+      <table class="tabela">
+        <thead><tr><th>Forma</th><th class="num">Entradas</th><th class="num">Estornos</th><th class="num">Líquido</th></tr></thead>
+        <tbody>
+        <% for (const [k, rot] of Object.entries(FORMAS)) { const x = r.porForma[k]; %>
+          <tr><td><%= rot %></td><td class="valor"><%= moeda(x.entradas) %></td><td class="valor <%= x.estornos ? 'negativo' : '' %>"><%= moeda(x.estornos) %></td><td class="valor"><%= moeda(x.liquido) %></td></tr>
+        <% } %>
+        </tbody>
+        <tfoot><tr><td colspan="3">Total recebido</td><td class="valor"><%= moeda(r.total) %></td></tr></tfoot>
+      </table>
+    </section>
+    <section class="cartao">
+      <div class="cartao-cab"><h2>Lançamentos</h2><span class="sec"><%= r.lancamentos.length %></span></div>
+      <% if (!r.lancamentos.length) { %><p class="vazio">Nenhum lançamento neste caixa.</p><% } else { %>
+      <table class="tabela">
+        <tbody>
+        <% for (const l of r.lancamentos) { %>
+          <tr>
+            <td class="sec"><%= l.data_hora.slice(11, 16) %></td>
+            <td><a href="/financeiro/cobrancas/<%= l.cobranca_id %>"><%= l.paciente_nome %></a><% if (l.estorno_de) { %><br><span class="sec">Estorno: <%= l.motivo %></span><% } %></td>
+            <td><%= FORMAS[l.forma] %></td>
+            <td class="sec"><%= l.usuario_nome %></td>
+            <td class="valor <%= l.valor_centavos < 0 ? 'negativo' : '' %>"><%= moeda(l.valor_centavos) %></td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+      <% } %>
+    </section>
+  </div>
+
+  <section class="cartao">
+    <h2>Dinheiro na gaveta</h2>
+    <table class="tabela">
+      <tbody>
+        <tr><td>Troco inicial</td><td class="valor"><%= moeda(r.saldo_inicial_centavos) %></td></tr>
+        <tr><td>Dinheiro recebido (líquido)</td><td class="valor"><%= moeda(r.porForma.dinheiro.liquido) %></td></tr>
+      </tbody>
+      <tfoot><tr><td>Esperado</td><td class="valor"><%= moeda(r.esperadoDinheiro) %></td></tr></tfoot>
+    </table>
+    <% if (aberto) { %>
+      <form method="post" action="/financeiro/caixa/fechar" class="mt">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="campo"><label for="contado" class="obrig">Dinheiro contado (R$)</label>
+          <input type="text" id="contado" name="contado" inputmode="decimal" value="<%= f.contado || '' %>" required></div>
+        <div class="campo"><label for="observacao">Observação</label>
+          <input type="text" id="observacao" name="observacao" value="<%= f.observacao || '' %>" maxlength="500">
+          <small>Obrigatória se houver diferença entre o contado e o esperado.</small></div>
+        <button class="btn w100" data-confirma="Fechar o caixa? Depois de fechado ele não pode ser alterado.">Fechar caixa</button>
+      </form>
+    <% } else { %>
+      <table class="tabela mt">
+        <tbody>
+          <tr><td>Contado</td><td class="valor"><%= moeda(r.contado_centavos) %></td></tr>
+          <tr><td><strong>Diferença</strong></td><td class="valor <%= r.contado_centavos - r.esperado_centavos ? 'negativo' : 'positivo' %>"><strong><%= moeda(r.contado_centavos - r.esperado_centavos) %></strong></td></tr>
+        </tbody>
+      </table>
+      <% if (r.observacao) { %><p class="nota mt"><%= r.observacao %></p><% } %>
+    <% } %>
+  </section>
+</div>
+<% } %>
+
+<% if (historico.length) { %>
+<section class="cartao mt">
+  <h2>Caixas anteriores</h2>
+  <table class="tabela">
+    <thead><tr><th>Abertura</th><th>Fechamento</th><th class="num">Recebido</th><th class="num">Diferença</th><th></th></tr></thead>
+    <tbody>
+    <% for (const h of historico) { const dif = h.contado_centavos - h.esperado_centavos; %>
+      <tr>
+        <td><%= fmt(h.aberto_em) %><br><span class="sec"><%= h.aberto_por_nome %></span></td>
+        <td><%= fmt(h.fechado_em) %><br><span class="sec"><%= h.fechado_por_nome %></span></td>
+        <td class="valor"><%= moeda(h.total) %></td>
+        <td class="valor <%= dif ? 'negativo' : '' %>"><%= moeda(dif) %></td>
+        <td class="direita"><a class="btn btn-p btn-sec" href="/financeiro/caixa/<%= h.id %>">Ver</a></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+</section>
+<% } %>
+<%- include('../partials/rodape') %>

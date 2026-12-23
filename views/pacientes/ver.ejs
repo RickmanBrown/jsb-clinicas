@@ -1,0 +1,123 @@
+<%- include('../partials/topo') %>
+<% const id = idade(paciente.data_nascimento); %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/pacientes"><%= ehProf ? 'Meus pacientes' : 'Pacientes' %></a> › Ficha</div>
+    <h1><%= paciente.nome %></h1>
+    <p><%= id !== null ? id + ' anos' : 'Idade não informada' %><%= paciente.sexo ? ' · ' + paciente.sexo : '' %></p>
+  </div>
+  <div class="acoes">
+    <% if (ehProf) { %>
+      <a class="btn btn-sec" href="/pacientes/<%= paciente.id %>/documentos">Receitas e documentos</a>
+      <a class="btn" href="/pacientes/<%= paciente.id %>/prontuario">Abrir prontuário</a>
+    <% } else { %>
+      <a class="btn btn-sec" href="/pacientes/<%= paciente.id %>/editar">Editar dados</a>
+      <a class="btn" href="/agenda?paciente=<%= paciente.id %>#agendar">Agendar consulta</a>
+    <% } %>
+  </div>
+</div>
+<div class="grade-lateral">
+  <section class="cartao">
+    <h2><%= ehProf ? 'Consultas comigo' : 'Consultas' %></h2>
+    <% if (!consultas.length) { %>
+      <p class="vazio">Nenhuma consulta registrada.</p>
+    <% } else { %>
+    <table class="tabela">
+      <thead><tr><th>Data</th><% if (!ehProf) { %><th>Profissional</th><% } %><th>Especialidade</th><th>Status</th></tr></thead>
+      <tbody>
+      <% for (const c of consultas) { %>
+        <tr>
+          <td><a href="/consultas/<%= c.id %>"><%= fmt(c.inicio) %></a></td>
+          <% if (!ehProf) { %><td><%= c.profissional_nome %></td><% } %>
+          <td><%= c.especialidade_nome || '—' %></td>
+          <td><%- include('../partials/status', { s: c.status }) %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+  </section>
+  <div class="pilha">
+  <section class="cartao">
+    <h2>Cadastro</h2>
+    <dl class="dl">
+      <dt>CPF</dt><dd><%= paciente.cpf || '—' %></dd>
+      <dt>Nascimento</dt><dd><%= paciente.data_nascimento ? fmt(paciente.data_nascimento) : '—' %></dd>
+      <dt>Telefone</dt><dd><%= paciente.telefone || '—' %></dd>
+      <% if (!ehProf) { %>
+      <dt>WhatsApp</dt><dd>
+        <% if (paciente.whatsapp_autorizado) { %>
+          <span class="etiqueta ok">Lembretes autorizados</span> <span class="sec"><%= fmt(paciente.whatsapp_autorizado_em) %><%= paciente.whatsapp_autorizado_por_nome ? ' · ' + paciente.whatsapp_autorizado_por_nome : '' %></span>
+          <% if (!celularWpp) { %><br><span class="negativo">O telefone não é um celular válido com DDD: nenhum lembrete será enviado.</span><% } %>
+        <% } else { %>
+          <span class="etiqueta">Sem autorização</span><% if (paciente.whatsapp_revogado_em) { %> <span class="sec">retirada em <%= fmt(paciente.whatsapp_revogado_em) %></span><% } %>
+        <% } %>
+      </dd>
+      <% } %>
+      <dt>E-mail</dt><dd><%= paciente.email || '—' %></dd>
+      <dt>Endereço</dt><dd><%= paciente.endereco || '—' %></dd>
+      <% if (paciente.observacoes) { %><dt>Observações</dt><dd><%= paciente.observacoes %></dd><% } %>
+    </dl>
+    <% if (!ehProf) { %><p class="nota mt">O conteúdo do prontuário é visível apenas ao profissional de saúde que atende o paciente.</p><% } %>
+  </section>
+  <% if (!ehProf) { %>
+  <section class="cartao" id="documentos">
+    <h2>Documentos emitidos</h2>
+    <% if (!documentos.length) { %><p class="vazio">Nenhuma receita ou documento emitido.</p><% } else { %>
+    <table class="tabela">
+      <tbody>
+      <% for (const d of documentos.slice(0, 15)) { %>
+        <tr class="<%= d.cancelado_em ? 'inativo' : '' %>">
+          <td><strong><%= TIPOS_DOC[d.tipo] %></strong><%= d.cancelado_em ? ' (cancelado)' : '' %><br><span class="sec"><%= fmt(d.criado_em) %> · <%= d.profissional_nome %></span></td>
+          <td class="direita"><% if (usuario.perfil === 'recepcao') { %><a class="btn btn-p btn-sec" href="/documentos/<%= d.id %>">Reimprimir</a><% } %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+    <% if (usuario.perfil === 'admin') { %><p class="nota mt">Por sigilo, o administrador vê apenas que o documento existe; a reimpressão é feita pela recepção.</p><% } %>
+  </section>
+  <% } %>
+  <% if (!ehProf) { const f = form || {}; %>
+  <section class="cartao" id="convenios">
+    <h2>Convênios</h2>
+    <% if (!carteirinhas.length) { %><p class="vazio">Atendimento particular. Nenhuma carteirinha cadastrada.</p><% } else { %>
+    <table class="tabela">
+      <tbody>
+      <% for (const c of carteirinhas) { const vencida = c.validade && c.validade < hoje; %>
+        <tr class="<%= c.ativo ? '' : 'inativo' %>">
+          <td><strong><%= c.convenio_nome %></strong> · <%= c.plano_nome %><br>
+            <span class="sec">Nº <%= c.numero %><%= c.validade ? ' · validade ' + fmt(c.validade) : '' %><%= c.ativo ? '' : ' · desativada' %></span>
+            <% if (c.ativo && vencida) { %><br><span class="negativo sec">Carteirinha vencida</span><% } %></td>
+          <td class="direita"><% if (c.ativo) { %>
+            <form method="post" action="/carteirinhas/<%= c.id %>/desativar" class="inline">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="btn btn-p btn-sec" data-confirma="Desativar esta carteirinha?">Desativar</button>
+            </form><% } %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+    <% if (planos.length) { %>
+    <form method="post" action="/pacientes/<%= paciente.id %>/carteirinhas" class="mt">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <fieldset>
+        <legend>Nova carteirinha</legend>
+        <div class="campo"><label for="plano_id" class="obrig">Convênio e plano</label>
+          <select id="plano_id" name="plano_id" required><option value="">Selecione…</option>
+            <% for (const p of planos) { %><option value="<%= p.id %>" <%= String(f.plano_id) === String(p.id) ? 'selected' : '' %>><%= p.convenio_nome %> · <%= p.nome %></option><% } %>
+          </select></div>
+        <div class="linha">
+          <div class="campo"><label for="numero" class="obrig">Número</label><input type="text" id="numero" name="numero" value="<%= f.numero || '' %>" maxlength="20" required></div>
+          <div class="campo"><label for="validade">Validade</label><input type="date" id="validade" name="validade" value="<%= f.validade || '' %>"></div>
+        </div>
+      </fieldset>
+      <button class="btn btn-sec">Adicionar carteirinha</button>
+    </form>
+    <% } else if (usuario.perfil === 'admin') { %><p class="nota mt"><a href="/convenios">Cadastre convênios e planos</a> para registrar carteirinhas.</p><% } %>
+  </section>
+  <% } %>
+  </div>
+</div>
+<%- include('../partials/rodape') %>

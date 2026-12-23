@@ -1,0 +1,35 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/pacientes">Meus pacientes</a> › <a href="/pacientes/<%= p.id %>"><%= p.nome %></a> › Documentos</div>
+    <h1>Documentos</h1>
+    <p><%= p.nome %></p>
+  </div>
+  <div class="acoes"><a class="btn btn-sec" href="/pacientes/<%= p.id %>/prontuario">Prontuário</a><a class="btn btn-sec" href="/documentos/favoritos">Favoritos</a></div>
+</div>
+<section class="cartao">
+  <h2>Emitir</h2>
+  <div class="grupo-btn">
+    <% for (const [k, r] of Object.entries(TIPOS_DOC)) { %><a class="btn <%= k === 'receita_simples' ? '' : 'btn-sec' %>" href="/pacientes/<%= p.id %>/documentos/novo?tipo=<%= k %>"><%= r %></a><% } %>
+  </div>
+</section>
+<section class="cartao mt">
+  <h2>Emitidos</h2>
+  <% if (!documentos.length) { %><p class="vazio">Nenhum documento emitido para este paciente.</p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Data</th><th>Documento</th><th>Profissional</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    <% for (const d of documentos) { %>
+      <tr class="<%= d.cancelado_em ? 'inativo' : '' %>">
+        <td><%= fmt(d.criado_em) %></td>
+        <td><a href="/documentos/<%= d.id %>"><%= TIPOS_DOC[d.tipo] %></a></td>
+        <td><%= d.profissional_nome %><%= d.profissional_id === meuProf ? ' (você)' : '' %></td>
+        <td><% if (d.cancelado_em) { %><span class="status fin-cancelada">Cancelado</span><% } else { %><span class="status fin-paga">Válido</span><% } %></td>
+        <td class="direita"><a class="btn btn-p btn-sec" href="/documentos/<%= d.id %>/pdf" target="_blank" rel="noopener">PDF</a></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<%- include('../partials/rodape') %>

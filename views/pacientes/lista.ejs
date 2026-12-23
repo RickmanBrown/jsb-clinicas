@@ -1,0 +1,37 @@
+<%- include('../partials/topo') %>
+<% const ehProf = usuario.perfil === 'profissional'; %>
+<div class="cab">
+  <div><h1><%= ehProf ? 'Meus pacientes' : 'Pacientes' %></h1>
+    <p><%= ehProf ? 'Pacientes com consulta na sua agenda.' : 'Cadastro de pacientes da clínica.' %></p></div>
+  <div class="acoes">
+    <form method="get" action="/pacientes" class="filtros">
+      <input type="search" name="q" value="<%= q %>" placeholder="Nome, CPF ou telefone" aria-label="Buscar paciente">
+      <button class="btn btn-sec">Buscar</button>
+    </form>
+    <% if (!ehProf) { %><a class="btn" href="/pacientes/novo">Novo paciente</a><% } %>
+  </div>
+</div>
+<section class="cartao">
+  <% if (!pacientes.length) { %>
+    <p class="vazio"><%= q ? 'Nenhum paciente encontrado para "' + q + '".' : 'Nenhum paciente cadastrado ainda.' %></p>
+  <% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Nome</th><th>Idade</th><th>Telefone</th><th>Próxima consulta</th><th></th></tr></thead>
+    <tbody>
+    <% for (const p of pacientes) { %>
+      <tr>
+        <td><a href="/pacientes/<%= p.id %>"><strong><%= p.nome %></strong></a><% if (p.cpf) { %><br><span class="sec"><%= p.cpf %></span><% } %></td>
+        <td><%= idade(p.data_nascimento) ?? '—' %></td>
+        <td><%= p.telefone || '—' %></td>
+        <td><%= p.proxima ? fmt(p.proxima) : '—' %></td>
+        <td class="direita">
+          <% if (ehProf) { %><a class="btn btn-p btn-sec" href="/pacientes/<%= p.id %>/prontuario">Prontuário</a>
+          <% } else { %><a class="btn btn-p btn-sec" href="/agenda?paciente=<%= p.id %>#agendar">Agendar</a><% } %>
+        </td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<%- include('../partials/rodape') %>

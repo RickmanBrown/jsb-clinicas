@@ -1,0 +1,24 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/pacientes/<%= p.id %>/prontuario">Prontuário de <%= p.nome %></a> › Registro</div>
+    <h1><%= r.especialidade_nome || 'Registro' %> · <%= fmt(r.consulta_inicio || r.criado_em) %></h1>
+    <p><%= r.profissional_nome %><%= r.profissional_registro ? ' · ' + r.profissional_registro : '' %></p>
+  </div>
+  <div class="acoes">
+    <% if (r.total_versoes > 1) { %><a class="btn btn-sec" href="/prontuario/<%= r.id %>/historico">Histórico (<%= r.total_versoes %> versões)</a><% } %>
+    <% if (r.ultima && r.profissional_id === meuProf) { %><a class="btn" href="/prontuario/<%= r.id %>/corrigir">Corrigir</a><% } %>
+  </div>
+</div>
+<% if (!r.ultima) { %>
+  <div class="aviso aviso-info">Esta é uma versão antiga (versão <%= r.versao %>). <a href="/prontuario/<%= r.id %>/historico">Ver a versão atual no histórico</a>.</div>
+<% } %>
+<article class="registro medio">
+  <div class="registro-cab">
+    <div><strong>Versão <%= r.versao %></strong> <span class="sec">· salva em <%= fmt(r.criado_em) %> por <%= r.autor_nome %></span></div>
+    <% if (r.ultima) { %><span class="etiqueta ok">Atual</span><% } %>
+  </div>
+  <% if (r.motivo_correcao) { %><div class="motivo"><strong>Motivo da correção:</strong> <%= r.motivo_correcao %></div><% } %>
+  <%- include('../partials/registro-corpo', { r }) %>
+</article>
+<%- include('../partials/rodape') %>

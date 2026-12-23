@@ -1,0 +1,7 @@
+<% const abasFin = [['recebimentos', '/financeiro', 'Recebimentos'], ['caixa', '/financeiro/caixa', 'Caixa'], ['autorizacoes', '/financeiro/autorizacoes', 'Autorizações']];
+   if (usuario.perfil === 'admin') abasFin.push(['convenios', '/financeiro/convenios', 'Convênios'], ['glosas', '/financeiro/glosas', 'Glosas'],
+     ['despesas', '/financeiro/despesas', 'Despesas'], ['repasses', '/financeiro/repasses', 'Repasses'],
+     ['precos', '/financeiro/precos', 'Preços'], ['resumo', '/financeiro/resumo', 'Resumo']); %>
+<nav class="abas" aria-label="Financeiro">
+  <% for (const [k, href, rot] of abasFin) { %><a href="<%= href %>" class="<%= aba === k ? 'ativa' : '' %>" <%- aba === k ? 'aria-current="page"' : '' %>><%= rot %></a><% } %>
+</nav>

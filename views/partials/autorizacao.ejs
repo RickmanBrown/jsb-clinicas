@@ -1,0 +1,19 @@
+<form method="post" action="/guias/<%= g.id %>/autorizar" class="form-autorizacao">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="voltar" value="<%= voltar %>">
+  <div class="linha">
+    <div class="campo"><label for="nga-<%= g.id %>">Nº da autorização (guia da operadora)</label><input type="text" id="nga-<%= g.id %>" name="numero_guia_operadora" value="<%= g.numero_guia_operadora || '' %>" maxlength="20"></div>
+    <div class="campo"><label for="tok-<%= g.id %>">Token do beneficiário</label><input type="text" id="tok-<%= g.id %>" name="cod_validacao" value="<%= g.cod_validacao || '' %>" maxlength="10"></div>
+  </div>
+  <div class="linha">
+    <div class="campo"><label for="tc-<%= g.id %>">Tipo de consulta</label>
+      <select id="tc-<%= g.id %>" name="tipo_consulta">
+        <% for (const [k, r] of Object.entries(TIPOS)) { %><option value="<%= k %>" <%= g.tipo_consulta === k ? 'selected' : '' %>><%= r %></option><% } %>
+      </select></div>
+    <div class="campo"><label for="aus-<%= g.id %>">Sem token, motivo</label>
+      <select id="aus-<%= g.id %>" name="ausencia_cod_validacao"><option value="">—</option>
+        <% for (const [k, r] of Object.entries(AUSENCIA)) { %><option value="<%= k %>" <%= g.ausencia_cod_validacao === k ? 'selected' : '' %>><%= r %></option><% } %>
+      </select></div>
+  </div>
+  <button class="btn btn-sec">Salvar autorização</button>
+</form>

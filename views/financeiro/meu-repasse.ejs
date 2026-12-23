@@ -1,0 +1,36 @@
+<%- include('../partials/topo') %>
+<div class="cab"><div><h1>Meu repasse</h1><p>Regra: <%= pendente.descricao %>.</p></div></div>
+<div class="kpis">
+  <div class="kpi destaque"><div class="n"><%= moeda(pendente.total) %></div><div class="r">A receber da clínica · <%= pendente.itens.length %> consultas</div></div>
+  <div class="kpi"><div class="n"><%= aguardando.n %></div><div class="r">Consultas finalizadas aguardando pagamento do paciente</div></div>
+</div>
+<div class="grade-2">
+  <section class="cartao">
+    <h2>A receber</h2>
+    <% if (!pendente.itens.length) { %><p class="vazio">Nada pendente até ontem.</p><% } else { %>
+    <table class="tabela">
+      <thead><tr><th>Consulta</th><th>Paciente</th><th class="num">Repasse</th></tr></thead>
+      <tbody>
+      <% const recentes = pendente.itens.slice(-15).reverse(); %>
+      <% for (const i of recentes) { %><tr><td class="sec"><%= fmt(i.inicio) %></td><td><%= i.paciente_nome %></td><td class="valor"><%= moeda(i.repasse) %></td></tr><% } %>
+      </tbody>
+      <tfoot><tr><td colspan="2"><%= pendente.itens.length > 15 ? 'Mais recentes de ' + pendente.itens.length + ' consultas · total' : 'Total' %></td><td class="valor"><%= moeda(pendente.total) %></td></tr></tfoot>
+    </table>
+    <% } %>
+  </section>
+  <section class="cartao">
+    <h2>Repasses recebidos</h2>
+    <% if (!historico.length) { %><p class="vazio">Nenhum repasse registrado ainda.</p><% } else { %>
+    <table class="tabela">
+      <thead><tr><th>Pago em</th><th>Período</th><th class="num">Valor</th><th></th></tr></thead>
+      <tbody>
+      <% for (const r of historico) { %>
+        <tr><td class="sec"><%= fmt(r.pago_em).slice(0, 10) %></td><td><%= fmt(r.de) %> a <%= fmt(r.ate) %></td><td class="valor"><%= moeda(r.valor_centavos) %></td>
+          <td class="direita"><a class="btn btn-p btn-sec" href="/financeiro/repasses/<%= r.id %>">Ver</a></td></tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/rodape') %>

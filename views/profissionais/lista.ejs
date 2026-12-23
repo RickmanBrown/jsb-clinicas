@@ -1,0 +1,24 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div><h1>Profissionais</h1><p>Profissionais de saúde, especialidades e horários de atendimento.</p></div>
+  <div class="acoes"><a class="btn" href="/profissionais/novo">Novo profissional</a></div>
+</div>
+<section class="cartao">
+  <table class="tabela">
+    <thead><tr><th>Nome</th><th>Especialidades</th><th class="num">Consulta</th><th>Login</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    <% for (const p of profissionais) { %>
+      <tr class="<%= p.ativo ? '' : 'inativo' %>">
+        <td><strong><%= p.nome %></strong><% if (p.registro) { %><br><span class="sec"><%= p.registro %></span><% } %></td>
+        <td><%= p.especialidades || '—' %></td>
+        <td class="num"><%= p.duracao_consulta %> min</td>
+        <td><%= p.login || '' %><% if (!p.login) { %><a href="/usuarios/novo">Criar acesso</a><% } %></td>
+        <td><span class="etiqueta <%= p.ativo ? 'ok' : '' %>"><%= p.ativo ? 'Ativo' : 'Inativo' %></span></td>
+        <td class="direita"><a class="btn btn-p btn-sec" href="/profissionais/<%= p.id %>">Editar</a></td>
+      </tr>
+    <% } %>
+    <% if (!profissionais.length) { %><tr><td colspan="6" class="vazio">Nenhum profissional cadastrado.</td></tr><% } %>
+    </tbody>
+  </table>
+</section>
+<%- include('../partials/rodape') %>

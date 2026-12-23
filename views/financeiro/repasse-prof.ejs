@@ -1,0 +1,40 @@
+<%- include('../partials/topo') %>
+<% const f = form || {}; %>
+<div class="cab">
+  <div>
+    <div class="migalha"><a href="/financeiro/repasses?de=<%= de %>&ate=<%= ate %>">Repasses</a> › <%= r.prof.nome %></div>
+    <h1><%= r.prof.nome %></h1>
+    <p><%= r.descricao %> · consultas de <%= fmt(de) %> a <%= fmt(ate) %></p>
+  </div>
+</div>
+<%- include('abas') %>
+<div class="grade-lateral">
+  <section class="cartao">
+    <h2>Consultas incluídas</h2>
+    <% if (!r.itens.length) { %><p class="vazio">Nenhuma consulta finalizada e quitada a repassar neste período.</p><% } else { %>
+    <table class="tabela">
+      <thead><tr><th>Consulta</th><th>Paciente</th><th class="num">Recebido</th><th class="num">Repasse</th></tr></thead>
+      <tbody>
+      <% for (const i of r.itens) { %>
+        <tr><td class="sec"><%= fmt(i.inicio) %></td><td><%= i.paciente_nome %></td><td class="valor"><%= moeda(i.pago_centavos) %></td><td class="valor"><%= moeda(i.repasse) %></td></tr>
+      <% } %>
+      </tbody>
+      <tfoot><tr><td colspan="2"><%= r.itens.length %> consultas</td><td class="valor"><%= moeda(r.recebido) %></td><td class="valor"><%= moeda(r.total) %></td></tr></tfoot>
+    </table>
+    <% } %>
+  </section>
+  <% if (r.itens.length) { %>
+  <form class="cartao" method="post" action="/financeiro/repasses">
+    <h2>Registrar pagamento do repasse</h2>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="profissional_id" value="<%= r.prof.id %>">
+    <input type="hidden" name="de" value="<%= de %>"><input type="hidden" name="ate" value="<%= ate %>">
+    <p class="kpi"><span class="n"><%= moeda(r.total) %></span><br><span class="r">a pagar para <%= r.prof.nome %></span></p>
+    <div class="campo mt"><label for="forma">Forma</label><input type="text" id="forma" name="forma" value="<%= f.forma || '' %>" placeholder="Ex.: Pix, transferência" maxlength="50"></div>
+    <div class="campo"><label for="obs">Observação</label><input type="text" id="obs" name="observacao" value="<%= f.observacao || '' %>" maxlength="300"></div>
+    <% if (ate >= hoje) { %><p class="aviso aviso-erro">O período precisa terminar antes de hoje.</p><% } %>
+    <button class="btn w100" <%= ate >= hoje ? 'disabled' : '' %> data-confirma="Registrar repasse de <%= moeda(r.total) %>? As consultas ficarão marcadas como repassadas.">Registrar repasse</button>
+  </form>
+  <% } %>
+</div>
+<%- include('../partials/rodape') %>
