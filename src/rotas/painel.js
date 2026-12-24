@@ -1,7 +1,7 @@
 // Painel: consultas do dia, faltas e próximos atendimentos.
 const u = require('../util');
 
-module.exports = (app, db) => {
+module.exports = (app, db, cfgBackup = null) => {
   app.get('/', (req, res) => {
     const us = req.usuario;
     const hoje = u.dataISO();
@@ -45,6 +45,7 @@ module.exports = (app, db) => {
     res.render('painel', { recebidoHoje,
       titulo: 'Painel', ativo: 'painel', hoje, doDia, contagem, proximos, faltas,
       faltas30: periodo.faltas || 0, taxaFalta, agora,
+      backup: us.perfil === 'admin' && cfgBackup ? require('../backup').situacao(db, cfgBackup) : null,
     });
   });
 };

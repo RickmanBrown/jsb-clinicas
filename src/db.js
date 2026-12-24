@@ -566,6 +566,24 @@ CREATE TABLE IF NOT EXISTS whatsapp_recebida (
   recebido_em  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- Backups do banco (o arquivo criptografado fica na pasta de backups; aqui só o registro).
+CREATE TABLE IF NOT EXISTS backup_registro (
+  id           INTEGER PRIMARY KEY,
+  arquivo      TEXT NOT NULL,
+  tamanho      INTEGER,
+  sha256       TEXT,
+  status       TEXT NOT NULL CHECK (status IN ('ok','falhou')),
+  erro         TEXT,
+  motivo       TEXT NOT NULL CHECK (motivo IN ('automatico','manual')),
+  usuario_id   INTEGER REFERENCES usuario(id),
+  pacientes    INTEGER,
+  consultas    INTEGER,
+  prontuarios  INTEGER,
+  duracao_ms   INTEGER,
+  removido_em  TEXT,
+  criado_em    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 -- Tabela auxiliar para sessões de login (não faz parte do modelo de negócio).
 CREATE TABLE IF NOT EXISTS sessao (
   sid     TEXT PRIMARY KEY,

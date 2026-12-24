@@ -306,3 +306,4 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--verde); marg
 .consentimento { border: 1px solid var(--cinza-2); border-radius: var(--raio); padding: 10px 14px 12px; margin: 0 0 14px; }
 .consentimento legend { font-weight: 600; color: var(--verde); padding: 0 6px; font-size: .9rem; }
 .consentimento small { display: block; margin-top: 6px; color: var(--texto-2); }
+.cmd { display: block; font-family: ui-monospace, Consolas, monospace; font-size: .8rem; background: var(--cinza); border: 1px solid var(--cinza-2); border-radius: 6px; padding: 4px 8px; margin-top: 4px; white-space: nowrap; overflow-x: auto; }

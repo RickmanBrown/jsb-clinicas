@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const { abrir } = require('./src/db');
 const { criarApp } = require('./src/app');
 const lembretes = require('./src/lembretes');
+const backup = require('./src/backup');
 const { semear, semearFinanceiro, semearConvenios, semearDocumentos, semearLembretes } = require('./src/seed');
 
 const arquivo = process.env.DB_FILE || path.join(__dirname, 'dados', 'jsb.db');
@@ -26,8 +27,11 @@ if (!segredo) {
 
 const porta = Number(process.env.PORT) || 3000;
 const whatsapp = lembretes.configDoAmbiente();
-criarApp(db, { segredo, whatsapp }).listen(porta, () => {
+const cfgBackup = backup.configDoAmbiente(path.dirname(path.resolve(arquivo)));
+criarApp(db, { segredo, whatsapp, backup: cfgBackup }).listen(porta, () => {
   console.log(`JSB Clínicas em http://localhost:${porta}`);
   console.log(whatsapp.ativo ? 'Lembretes por WhatsApp: envio pela API oficial ativo.' : 'Lembretes por WhatsApp: modo de teste (configure WHATSAPP_TOKEN e WHATSAPP_PHONE_NUMBER_ID para enviar).');
 });
 lembretes.iniciarAgendador(db, whatsapp);
+backup.iniciarAgendador(db, cfgBackup);
+console.log(cfgBackup.ativo ? `Backup diário a partir das ${cfgBackup.hora}h em ${cfgBackup.dir}` : 'Backup automático desligado (BACKUP=0).');

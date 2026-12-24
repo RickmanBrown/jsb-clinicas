@@ -8,7 +8,8 @@ const { ROTULO_STATUS } = require('./agenda');
 const lembretes = require('./lembretes');
 
 // opcoes.whatsapp / opcoes.enviarWhatsApp: configuração e envio dos lembretes (os testes passam versões próprias).
-function criarApp(db, { segredo, whatsapp, enviarWhatsApp } = {}) {
+// opcoes.backup: configuração dos backups (sem ela, a tela de backups avisa que não está configurado).
+function criarApp(db, { segredo, whatsapp, enviarWhatsApp, backup = null } = {}) {
   const app = express();
   const cfgWpp = whatsapp || lembretes.configDoAmbiente();
   const enviarWpp = enviarWhatsApp || lembretes.criarEnviador(cfgWpp);
@@ -67,7 +68,7 @@ function criarApp(db, { segredo, whatsapp, enviarWhatsApp } = {}) {
   require('./rotas/sessao')(app, db);
   require('./rotas/documentos').publico(app, db); // verificação de documento pelo QR, sem login
   app.use(auth.exigirLogin);
-  require('./rotas/painel')(app, db);
+  require('./rotas/painel')(app, db, backup);
   require('./rotas/pacientes')(app, db);
   require('./rotas/agenda')(app, db);
   require('./rotas/prontuario')(app, db);
@@ -77,6 +78,7 @@ function criarApp(db, { segredo, whatsapp, enviarWhatsApp } = {}) {
   require('./rotas/convenios')(app, db);
   require('./rotas/documentos').privado(app, db);
   require('./rotas/whatsapp').privado(app, db, cfgWpp, enviarWpp);
+  require('./rotas/backup')(app, db, backup);
 
   app.use((req, res) => res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' }));
   // eslint-disable-next-line no-unused-vars

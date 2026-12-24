@@ -36,6 +36,7 @@ o primeiro administrador manualmente (ver abaixo).
 | `COOKIE_SECURE` | desligado | `1` quando servido por HTTPS |
 | `PUBLIC_URL` | endereço do acesso | Endereço público usado no QR dos documentos e no webhook do WhatsApp (ex.: `https://clinica.exemplo.com.br`) |
 | `WHATSAPP_*`, `LEMBRETE_*` | modo de teste | Lembretes por WhatsApp (veja a seção abaixo) |
+| `BACKUP_*` | ligado, 2h, `dados/backups` | Backup automático do banco (veja a seção abaixo) |
 
 ## Perfis
 
@@ -150,6 +151,27 @@ A Meta cobra as mensagens de modelo conforme a tabela de preços dela. Os segred
 
 Tabelas: `mensagem_whatsapp` e `whatsapp_recebida` (evita processar duas vezes o mesmo aviso da Meta).
 
+## Backup automático
+
+Uma cópia por dia do banco, feita com o sistema em uso (API de backup do SQLite), compactada e criptografada com AES-256-GCM.
+Logo depois de gravada, cada cópia é **testada**: o sistema descriptografa, abre o banco e confere a integridade. Cópia que não passa no teste é descartada e a falha fica registrada.
+Menu *Backups* (só administrador): situação, cópias, "Fazer backup agora", testar e baixar. Baixar fica no log de acesso. O painel do administrador avisa se o último backup tem mais de 26 h ou se a última tentativa falhou.
+
+- **Quando:** todo dia a partir de `BACKUP_HORA` (padrão 2h). Se o servidor estava desligado nesse horário, o backup sai logo ao ligar. Depois de uma falha, tenta de novo em 1 hora.
+- **Retenção:** apaga cópias com mais de `BACKUP_RETER_DIAS` (padrão 30), mas guarda sempre as 7 mais recentes.
+- **Chave:** `BACKUP_KEY` ou, se não houver, uma chave gerada em `dados/.chave-backup`. **Guarde a chave fora do servidor**: sem ela, nenhum backup pode ser restaurado.
+- **Fora do servidor:** aponte `BACKUP_DIR` para um disco externo ou uma pasta sincronizada com a nuvem. Nesse caso, a chave não deve ficar na mesma pasta.
+- `BACKUP=0` desliga o backup automático.
+
+**Restaurar** (com o servidor parado):
+
+```bash
+npm run restaurar -- dados/backups/jsb-AAAA-MM-DD_HHMMSS.jsbbak --testar     # só confere
+npm run restaurar -- dados/backups/jsb-AAAA-MM-DD_HHMMSS.jsbbak --confirmar  # restaura
+```
+
+O banco atual não é apagado: vira `jsb.db.antes-da-restauracao-...` na mesma pasta.
+
 ## Estrutura
 
 ```
@@ -162,6 +184,8 @@ src/convenios.js       guias, autorizações, lotes e glosas
 src/documentos.js      receitas, atestados e demais documentos (regras e verificação)
 src/pdf.js             geração do PDF dos documentos
 src/lembretes.js       lembretes por WhatsApp (envio, agendador e webhook)
+src/backup.js          backup criptografado, teste, retenção e restauração
+scripts/               restauração de backup pela linha de comando
 src/tiss/              gerador do XML TISS e tabela de glosas
 src/auth.js            login, sessão, perfis, CSRF
 src/rotas/             rotas HTTP por área
