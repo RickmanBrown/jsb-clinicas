@@ -8,7 +8,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test --test-concurrency=1 test/",
-    "criar-operador": "node scripts/criar-operador.js"
+    "criar-operador": "node scripts/criar-operador.js",
+    "restaurar-empresa": "node scripts/restaurar-empresa.js"
   },
   "type": "commonjs",
   "dependencies": {

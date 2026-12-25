@@ -156,3 +156,42 @@ test('tela: só o administrador; exportar, testar e baixar (download fica no log
   assert.equal((await adm.get(`/exportacoes/${encodeURIComponent(daVida)}/baixar`)).status, 404);
   assert.equal((await adm.get('/backups')).status, 302);
 });
+
+test('restauração: volta os dados de uma empresa sem tocar nas outras; travas de imutabilidade continuam valendo', async () => {
+  const { jsb, vida } = T.empresas;
+  const r = await exp.exportar(T.app, cfg, jsb, { motivo: 'manual', agora: new Date(Date.now() + 5000) });
+  const arquivo = path.join(exp.pastaEmpresa(cfg, jsb), r.arquivo);
+  const antes = { pac: await contar(jsb, 'paciente'), pront: await contar(jsb, 'prontuario'), vida: await contar(vida, 'paciente') };
+  const [p1] = await comEmpresa(jsb, () => db.prepare('SELECT id, nome FROM paciente ORDER BY id LIMIT 1').all());
+
+  // Mudanças depois da exportação: paciente novo, nome alterado e um paciente novo na outra empresa.
+  await comEmpresa(jsb, () => db.prepare("INSERT INTO paciente (nome, observacoes) VALUES ('Depois da Exportação Fictício', 'Paciente fictício de teste')").run());
+  await comEmpresa(jsb, () => db.prepare("UPDATE paciente SET nome = 'Nome Alterado Fictício' WHERE id = ?").run(p1.id));
+  await comEmpresa(vida, () => db.prepare("INSERT INTO paciente (nome, observacoes) VALUES ('Vida Depois Fictício', 'Paciente fictício de teste')").run());
+
+  const fim = await exp.restaurarEmpresa(T.adminUrl, arquivo, cfg.chave);
+  assert.equal(fim.empresaId, jsb);
+  assert.equal(await contar(jsb, 'paciente'), antes.pac);
+  assert.equal(await contar(jsb, 'prontuario'), antes.pront);
+  assert.equal((await comEmpresa(jsb, () => db.prepare('SELECT nome FROM paciente WHERE id = ?').get(p1.id))).nome, p1.nome);
+  assert.equal(await contar(vida, 'paciente'), antes.vida + 1, 'a outra empresa não muda');
+
+  // Travas de volta: prontuário continua sem poder ser apagado; novos cadastros continuam funcionando.
+  const [pr] = await comEmpresa(jsb, () => db.prepare('SELECT id FROM prontuario LIMIT 1').all());
+  await assert.rejects(() => comEmpresa(jsb, () => db.prepare('DELETE FROM prontuario WHERE id = ?').run(pr.id)), /PRONTUARIO_IMUTAVEL/);
+  await comEmpresa(jsb, () => db.prepare("INSERT INTO paciente (nome, observacoes) VALUES ('Novo Após Restaurar Fictício', 'Paciente fictício de teste')").run());
+  // Pelas telas, tudo abre.
+  const adm = await cliente().login('admin@jsb.local');
+  for (const p of ['/', '/agenda', '/pacientes', `/pacientes/${p1.id}`, '/financeiro/resumo']) assert.equal((await adm.get(p)).status, 200, p);
+});
+
+test('restauração recusa arquivo de outra versão do banco', async () => {
+  const { jsb } = T.empresas;
+  const r = await exp.exportar(T.app, cfg, jsb, { motivo: 'manual', agora: new Date(Date.now() + 9000) });
+  const arquivo = path.join(exp.pastaEmpresa(cfg, jsb), r.arquivo);
+  const dados = JSON.parse(exp.descriptografar(fs.readFileSync(arquivo), cfg.chave).toString('utf8'));
+  dados.versao_schema = 999;
+  const outro = path.join(dir, 'versao-errada.jsbexp');
+  fs.writeFileSync(outro, exp.criptografar(Buffer.from(JSON.stringify(dados)), cfg.chave));
+  await assert.rejects(() => exp.restaurarEmpresa(T.adminUrl, outro, cfg.chave), /mesma versão/);
+});

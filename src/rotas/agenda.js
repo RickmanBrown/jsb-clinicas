@@ -28,7 +28,17 @@ module.exports = (app, db) => {
       SELECT e.id, e.nome, pc.valor_centavos AS preco FROM especialidade e JOIN profissional_especialidade pe ON pe.especialidade_id = e.id
         LEFT JOIN preco pc ON pc.profissional_id = pe.profissional_id AND pc.especialidade_id = e.id
        WHERE pe.profissional_id = ? ORDER BY e.nome`).all(profId)) : [];
-    const pacientes = us.perfil === 'profissional' ? [] : (await db.prepare('SELECT id, nome, cpf FROM paciente ORDER BY nome').all());
+    // Não carrega todos os pacientes: só o escolhido e, sem JavaScript, o resultado da busca (?pq=).
+    let pacientes = [];
+    if (us.perfil !== 'profissional') {
+      const escolhido = u.int((res.locals.form || {}).paciente_id) || u.int(req.query.paciente);
+      const pq = u.txt(req.query.pq, 100);
+      if (pq) pacientes = await db.prepare('SELECT id, nome, cpf FROM paciente WHERE nome ILIKE ? ORDER BY nome LIMIT 50').all(u.like(pq));
+      if (escolhido && !pacientes.some((p) => p.id === escolhido)) {
+        const p = await db.prepare('SELECT id, nome, cpf FROM paciente WHERE id = ?').get(escolhido);
+        if (p) pacientes.unshift(p);
+      }
+    }
     const convenios = profId && us.perfil !== 'profissional' ? (await conv.conveniosDoProfissional(db, profId)) : [];
 
     res.render('agenda', {

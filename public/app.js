@@ -38,19 +38,27 @@ document.addEventListener('DOMContentLoaded', () => {
   // Filtro rápido do select de pacientes na agenda.
   const busca = document.getElementById('busca-paciente');
   const sel = document.getElementById('paciente_id');
-  if (busca && sel) {
-    const todas = Array.from(sel.options).map((o) => ({ v: o.value, t: o.text, s: o.selected }));
+  if (busca && sel && busca.dataset.busca) {
+    const status = document.getElementById('busca-paciente-status');
+    let timer = null, ultima = 0;
     busca.addEventListener('input', () => {
-      const q = busca.value.trim().toLowerCase();
-      const atual = sel.value;
-      sel.innerHTML = '';
-      for (const o of todas) {
-        if (!o.v || o.t.toLowerCase().includes(q)) {
-          const op = new Option(o.t, o.v, false, o.v === atual);
-          sel.add(op);
-        }
-      }
-      if (q && sel.options.length === 2) sel.selectedIndex = 1;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const q = busca.value.trim();
+        if (q.length < 2) { if (status) status.textContent = 'Digite ao menos 2 letras para buscar.'; return; }
+        const n = ++ultima;
+        try {
+          const r = await fetch(`${busca.dataset.busca}?q=${encodeURIComponent(q)}`, { headers: { accept: 'application/json' } });
+          const lista = await r.json();
+          if (n !== ultima) return; // chegou uma busca mais nova
+          const atual = sel.value;
+          sel.innerHTML = '';
+          sel.add(new Option('Selecione…', ''));
+          for (const p of lista) sel.add(new Option(p.nome + (p.cpf ? ` — ${p.cpf}` : ''), p.id, false, String(p.id) === atual));
+          if (lista.length === 1) sel.selectedIndex = 1;
+          if (status) status.textContent = lista.length ? `${lista.length === 20 ? 'Primeiros 20' : lista.length} encontrado(s).` : 'Nenhum paciente encontrado.';
+        } catch { if (status) status.textContent = 'Não foi possível buscar agora.'; }
+      }, 250);
     });
   }
 

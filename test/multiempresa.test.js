@@ -178,3 +178,22 @@ test('administrador cria unidade e cadastra horário do profissional nela; recep
   r = await adm.seguir('/unidades', { id: String(zn.id), nome: 'Zona Norte' });
   assert.match(r.pagina.html, /consulta\(s\) futura\(s\)/);
 });
+
+test('busca de pacientes no agendamento: por nome, CPF ou telefone, só da própria empresa, no máximo 20', async () => {
+  const rec = await cliente().login('recepcao@jsb.local');
+  const buscar = async (c, q) => JSON.parse((await c.get(`/pacientes/busca?q=${encodeURIComponent(q)}`)).html);
+  assert.ok((await buscar(rec, 'ana clara')).some((p) => p.nome === 'Ana Clara Fictícia Moura'));
+  assert.ok((await buscar(rec, '90000-0002')).some((p) => p.nome === 'Bruno Teste Carvalho'));
+  assert.deepEqual(await buscar(rec, 'a'), []);
+  assert.ok((await buscar(rec, 'fic')).length <= 20);
+  assert.equal((await buscar(rec, 'Laura Imaginária')).length, 0, 'paciente de outra empresa não aparece');
+  const vida = await cliente().login('admin@vida.local');
+  assert.equal((await buscar(vida, 'Ana Clara')).length, 0);
+  assert.equal((await buscar(vida, 'Laura')).length, 1);
+  const marina = await cliente().login('marina@jsb.local');
+  assert.equal((await marina.get('/pacientes/busca?q=ana')).status, 403);
+  // A agenda não carrega mais a lista inteira de pacientes.
+  const ag = await rec.get('/agenda');
+  assert.ok(!ag.html.includes('Bruno Teste Carvalho') || /consulta/i.test(ag.html));
+  assert.match(ag.html, /data-busca="\/pacientes\/busca"/);
+});

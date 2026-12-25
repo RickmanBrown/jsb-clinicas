@@ -205,6 +205,76 @@ async function situacao(db, cfg, empresaId, agora = new Date()) {
   return { estado: horas > 26 ? 'atrasado' : 'ok', ultimo: ok, ultimaFalhou, falha, horas, ativo: cfg.ativo };
 }
 
+// ---------- Restauração de uma empresa (linha de comando, conexão de administrador) ----------
+// Troca todos os dados da empresa pelos do arquivo, numa só transação. As outras empresas não são tocadas.
+// As travas de imutabilidade (prontuário, financeiro, log) ficam suspensas só durante a transação, e só para esta operação.
+const deJSON = (v) => (v && typeof v === 'object' && typeof v.$base64 === 'string' ? Buffer.from(v.$base64, 'base64') : v);
+
+// Ordem das tabelas pelas chaves estrangeiras (quem é referenciado vem antes), lida do próprio banco.
+async function ordemPorDependencia(c) {
+  const deps = new Map(TABELAS_EMPRESA.map((t) => [t, new Set()]));
+  const r = await c.query(`SELECT cl.relname AS tabela, ref.relname AS referencia FROM pg_constraint co
+      JOIN pg_class cl ON cl.oid = co.conrelid JOIN pg_class ref ON ref.oid = co.confrelid
+     WHERE co.contype = 'f' AND cl.relnamespace = 'public'::regnamespace`);
+  for (const { tabela, referencia } of r.rows) {
+    if (deps.has(tabela) && deps.has(referencia) && tabela !== referencia) deps.get(tabela).add(referencia);
+  }
+  const ordem = [], feito = new Set(), visitando = new Set();
+  const visitar = (t) => {
+    if (feito.has(t)) return;
+    if (visitando.has(t)) throw new Error(`Dependência circular entre tabelas (${t}).`);
+    visitando.add(t);
+    for (const d of deps.get(t)) visitar(d);
+    visitando.delete(t);
+    feito.add(t);
+    ordem.push(t);
+  };
+  for (const t of TABELAS_EMPRESA) visitar(t);
+  return ordem;
+}
+
+async function restaurarEmpresa(adminUrl, arquivo, chave, { empresaId = null } = {}) {
+  const pg = require('pg');
+  const dados = JSON.parse(descriptografar(fs.readFileSync(arquivo), chave).toString('utf8'));
+  const resumo = testarArquivo(arquivo, chave, empresaId);
+  const id = Number(dados.empresa.id);
+  const c = new pg.Client({ connectionString: adminUrl });
+  await c.connect();
+  try {
+    const versao = (await c.query('SELECT MAX(versao) AS v FROM schema_versao')).rows[0].v;
+    if (Number(versao) !== Number(dados.versao_schema)) {
+      throw new Error(`A exportação é da versão ${dados.versao_schema} do banco e o banco está na versão ${versao}. Restaure num banco da mesma versão.`);
+    }
+    const ordem = await ordemPorDependencia(c);
+    await c.query('BEGIN');
+    for (const t of TABELAS_EMPRESA) await c.query(`ALTER TABLE ${t} DISABLE TRIGGER USER`);
+    for (const t of [...ordem].reverse()) await c.query(`DELETE FROM ${t} WHERE empresa_id = $1`, [id]);
+    const e = dados.empresa;
+    await c.query(`INSERT INTO empresa (id, nome, cnpj, ativo, criado_em) VALUES ($1, $2, $3, $4, $5)
+                   ON CONFLICT (id) DO UPDATE SET nome = excluded.nome, cnpj = excluded.cnpj, ativo = excluded.ativo`, [id, e.nome, e.cnpj, e.ativo, e.criado_em]);
+    for (const t of ordem) {
+      const linhas = [...dados.tabelas[t]].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0)); // versões anteriores primeiro
+      for (const l of linhas) {
+        const cols = Object.keys(l);
+        await c.query(`INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')})`, cols.map((k) => deJSON(l[k])));
+      }
+      // Banco novo (recuperação de desastre): o contador de ids passa dos ids restaurados.
+      if (linhas.length && 'id' in linhas[0]) {
+        await c.query(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), GREATEST((SELECT MAX(id) FROM ${t}), (SELECT last_value FROM ${t}_id_seq)))`);
+      }
+    }
+    await c.query("SELECT setval(pg_get_serial_sequence('empresa', 'id'), GREATEST((SELECT MAX(id) FROM empresa), (SELECT last_value FROM empresa_id_seq)))");
+    for (const t of TABELAS_EMPRESA) await c.query(`ALTER TABLE ${t} ENABLE TRIGGER USER`);
+    await c.query('COMMIT');
+    return { ...resumo, empresaId: id };
+  } catch (err) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    await c.end();
+  }
+}
+
 // Percorre as empresas ativas e exporta as que ainda não têm cópia do dia.
 function iniciarAgendador(db, cfg, { intervaloMs = 15 * 60e3, log = console } = {}) {
   if (!cfg.ativo) return null;
@@ -233,5 +303,5 @@ function iniciarAgendador(db, cfg, { intervaloMs = 15 * 60e3, log = console } = 
 
 module.exports = {
   EXT, MINIMO_GUARDADO, configDoAmbiente, criptografar, descriptografar, lerEmpresa, testarArquivo, exportar, arquivos, caminho, limpar,
-  ultimo, precisaExportar, situacao, iniciarAgendador, nomeArquivo, pastaEmpresa,
+  ultimo, precisaExportar, situacao, iniciarAgendador, nomeArquivo, pastaEmpresa, restaurarEmpresa,
 };

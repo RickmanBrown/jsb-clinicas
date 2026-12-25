@@ -69,6 +69,18 @@ module.exports = (app, db) => {
     res.render('pacientes/lista', { titulo: 'Pacientes', ativo: 'pacientes', pacientes, q: q || '' });
   });
 
+  // Busca para o agendamento (nome, CPF ou telefone): no máximo 20 resultados, sem carregar a lista inteira.
+  app.get('/pacientes/busca', gestao, async (req, res) => {
+    const q = u.txt(req.query.q, 100);
+    res.set('Cache-Control', 'no-store');
+    if (!q || q.length < 2) return res.json([]);
+    const digitos = q.replace(/\D/g, '');
+    const lista = await db.prepare(`SELECT id, nome, cpf FROM paciente
+       WHERE nome ILIKE ? OR (? <> '' AND (cpf LIKE ? OR regexp_replace(COALESCE(telefone, ''), '\\D', '', 'g') LIKE ?))
+       ORDER BY nome LIMIT 20`).all(u.like(q), digitos, `${digitos}%`, `%${digitos}%`);
+    res.json(lista);
+  });
+
   app.get('/pacientes/novo', gestao, (req, res) => {
     res.render('pacientes/form', { titulo: 'Novo paciente', ativo: 'pacientes', paciente: null });
   });

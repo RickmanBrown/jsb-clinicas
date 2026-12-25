@@ -95,12 +95,13 @@
       <input type="hidden" name="data" value="<%= data %>">
       <div class="campo">
         <label for="busca-paciente" class="obrig">Paciente</label>
-        <input type="search" id="busca-paciente" placeholder="Filtrar por nome…" aria-label="Filtrar pacientes" autocomplete="off">
+        <input type="search" id="busca-paciente" placeholder="Digite nome, CPF ou telefone…" aria-label="Buscar paciente" autocomplete="off" data-busca="/pacientes/busca">
         <select id="paciente_id" name="paciente_id" required class="mt" size="1">
           <option value="">Selecione…</option>
           <% const selPac = Number(f.paciente_id) || pacienteSel; %>
           <% for (const p of pacientes) { %><option value="<%= p.id %>" <%= selPac === p.id ? 'selected' : '' %>><%= p.nome %><%= p.cpf ? ' — ' + p.cpf : '' %></option><% } %>
         </select>
+        <small id="busca-paciente-status" role="status"><%= pacientes.length ? '' : 'Digite ao menos 2 letras para buscar.' %></small>
         <small><a href="/pacientes/novo">Cadastrar novo paciente</a></small>
       </div>
       <div class="linha">

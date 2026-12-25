@@ -203,7 +203,14 @@ Menu *Exportação de dados* (só administrador da empresa): situação, cópias
 - **Chave:** `EXPORT_KEY` ou, se não houver, uma chave gerada em `dados/.chave-exportacao`. **Guarde a chave fora do servidor**: sem ela, nenhuma exportação pode ser aberta.
 - `EXPORT=0` desliga a exportação automática.
 
-A importação de uma exportação de volta (para recuperar uma empresa só) ainda não tem tela nem comando: hoje ela é feita pela equipe da plataforma, a partir do JSON.
+**Restaurar uma empresa** (pela equipe da plataforma, com `DATABASE_ADMIN_URL` e a mesma chave):
+
+```bash
+npm run restaurar-empresa -- dados/exportacoes/empresa-1/jsb-e1-AAAA-MM-DD_HHMMSS.jsbexp --testar     # só confere
+npm run restaurar-empresa -- dados/exportacoes/empresa-1/jsb-e1-AAAA-MM-DD_HHMMSS.jsbexp --confirmar  # restaura
+```
+
+Os dados atuais da empresa são trocados pelos do arquivo numa só transação, e as outras empresas não mudam. Antes, o comando exporta o estado atual da empresa, para desfazer se for preciso. O arquivo precisa ser da mesma versão do banco. Durante a restauração (alguns segundos), as tabelas ficam travadas para todas as empresas; faça fora do horário de atendimento.
 
 ## Estrutura
 
