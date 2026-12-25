@@ -68,6 +68,12 @@ async function autenticar(db, email, senha, ip) {
   return r.tipo === 'operador' ? { operadorId: r.id } : { usuarioId: r.id, empresaId: r.empresa_id };
 }
 
+function registrarFalha(chave) {
+  const f = falhas.get(chave) || { n: 0, em: 0 };
+  falhas.set(chave, { n: Date.now() - f.em > BLOQUEIO_MS ? 1 : f.n + 1, em: Date.now() });
+}
+const limparFalhas = (chave) => falhas.delete(chave);
+
 const hashSenha = (s) => bcrypt.hashSync(s, 10);
 
 // Unidades que o usuário pode usar: administrador e profissional, todas as ativas; recepção, as atribuídas a ela.
@@ -93,7 +99,8 @@ function carregarUsuario(db) {
     }
     if (!s || !s.usuarioId || !s.empresaId) return next();
     return comEmpresa(s.empresaId, async () => {
-      const us = await db.prepare(`SELECT u.id, u.nome, u.email, u.perfil, u.profissional_id, u.empresa_id, e.nome AS empresa_nome
+      const us = await db.prepare(`SELECT u.id, u.nome, u.email, u.perfil, u.profissional_id, u.empresa_id, e.nome AS empresa_nome,
+                                          u.mfa_ativo, e.mfa_obrigatorio AS empresa_mfa_obrigatorio
                                      FROM usuario u JOIN empresa e ON e.id = u.empresa_id
                                     WHERE u.id = ? AND u.ativo = 1 AND e.ativo = 1`).get(s.usuarioId);
       if (!us) {
@@ -102,6 +109,8 @@ function carregarUsuario(db) {
         return next();
       }
       req.usuario = { ...us };
+      // Empresa exige verificação em duas etapas e o usuário ainda não configurou: só pode ir para a configuração.
+      req.precisaConfigurarMfa = require('./mfa').obrigatorio(us) && !us.mfa_ativo;
       req.unidades = await unidadesDoUsuario(db, us);
       req.unidade = req.unidades.find((x) => x.id === s.unidadeId) || req.unidades[0] || null;
       if (req.unidade) s.unidadeId = req.unidade.id;
@@ -116,6 +125,7 @@ function carregarUsuario(db) {
 function exigirLogin(req, res, next) {
   if (req.operador) return res.redirect('/plataforma');
   if (!req.usuario) return res.redirect('/login');
+  if (req.precisaConfigurarMfa && !req.path.startsWith('/conta/2fa')) return res.redirect('/conta/2fa');
   next();
 }
 
@@ -156,4 +166,4 @@ function csrf(req, res, next) {
   next();
 }
 
-module.exports = { PERFIS, middlewareSessao, autenticar, hashSenha, carregarUsuario, unidadesDoUsuario, exigirLogin, exigirPerfil, exigirUnidade, exigirOperador, csrf };
+module.exports = { bloqueado, registrarFalha, limparFalhas, PERFIS, middlewareSessao, autenticar, hashSenha, carregarUsuario, unidadesDoUsuario, exigirLogin, exigirPerfil, exigirUnidade, exigirOperador, csrf };

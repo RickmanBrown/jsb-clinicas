@@ -119,11 +119,14 @@ test('login: e-mail vale para todo o sistema; empresa suspensa não entra', asyn
   assert.match(r.pagina.html, /criada/);
   const nova = await cliente().login('admin@nova.local', 'Senha@12345');
   assert.equal(nova.r.local, '/');
+  // Empresa nova já começa exigindo a verificação em duas etapas do administrador.
+  assert.equal((await nova.get('/unidades')).local, '/conta/2fa');
+  const id = Number((await em(null, "SELECT id FROM plataforma_empresas() WHERE nome = 'Empresa Fictícia Nova'"))[0].id);
+  await comEmpresa(id, () => db.prepare('UPDATE empresa SET mfa_obrigatorio = 0').run());
   const painel = await nova.get('/unidades');
   assert.match(painel.html, /Sede/);
   assert.ok(!painel.html.includes('Zona Norte'));
 
-  const id = (await em(null, "SELECT id FROM plataforma_empresas() WHERE nome = 'Empresa Fictícia Nova'"))[0].id;
   await op.seguir(`/plataforma/empresas/${id}/ativo`, { ativo: '0' });
   const bloqueado = await cliente().login('admin@nova.local', 'Senha@12345');
   assert.notEqual(bloqueado.r.local, '/');

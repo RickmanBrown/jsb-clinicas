@@ -1,0 +1,32 @@
+<%- include('partials/topo') %>
+<div class="cab"><div><h1>Segurança</h1><p>Verificação em duas etapas dos usuários da empresa.</p></div></div>
+<div class="cartao">
+  <h2>Política da empresa</h2>
+  <form method="post" action="/seguranca">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="campo"><label class="check"><input type="checkbox" name="mfa_obrigatorio" value="1" <%= empresa.mfa_obrigatorio ? 'checked' : '' %>>
+      Exigir verificação em duas etapas de administradores e profissionais de saúde</label>
+      <small>Quem ainda não configurou é levado à configuração no próximo acesso. Para a recepção a verificação é opcional; cada pessoa pode ligar a sua.</small></div>
+    <button class="btn">Salvar</button>
+  </form>
+</div>
+<div class="cartao">
+  <h2>Usuários</h2>
+  <table class="tabela">
+    <thead><tr><th>Nome</th><th>Perfil</th><th>Verificação</th><th>Códigos de recuperação</th><th></th></tr></thead>
+    <tbody>
+    <% usuarios.forEach((x) => { const exigido = empresa.mfa_obrigatorio && OBRIGATORIOS.includes(x.perfil); %>
+      <tr>
+        <td><%= x.nome %><br><span class="sec"><%= x.email %></span></td>
+        <td><%= PERFIS[x.perfil] %></td>
+        <td><% if (x.mfa_ativo) { %><span class="etiqueta ok">Ativa</span>
+            <% } else if (exigido) { %><span class="etiqueta inativo">Pendente</span>
+            <% } else { %><span class="sec">Desligada</span><% } %></td>
+        <td><%= x.mfa_ativo ? x.restantes : '—' %></td>
+        <td class="direita"><a href="/usuarios/<%= x.id %>">Abrir</a></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+<%- include('partials/rodape') %>

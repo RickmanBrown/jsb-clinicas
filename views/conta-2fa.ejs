@@ -1,0 +1,48 @@
+<%- include('partials/topo') %>
+<div class="cab"><div><h1>Verificação em duas etapas</h1>
+  <p>Além da senha, o acesso pede um código que muda a cada 30 segundos no seu celular.</p></div></div>
+<% if (precisaConfigurar) { %>
+  <div class="aviso aviso-alerta">Sua empresa exige a verificação em duas etapas para o seu perfil. Configure agora para continuar usando o sistema.</div>
+<% } %>
+<% if (!us.mfa_ativo) { %>
+<div class="cartao estreito">
+  <h2>Configurar</h2>
+  <ol class="passos">
+    <li>Instale um aplicativo autenticador no celular, como Google Authenticator ou Microsoft Authenticator.</li>
+    <li>No aplicativo, escolha adicionar conta e leia o QR abaixo.</li>
+    <li>Digite o código de 6 números que aparecer.</li>
+  </ol>
+  <p class="centro"><img src="<%= qr %>" width="220" height="220" alt="QR para cadastrar a JSB Clínicas no aplicativo autenticador"></p>
+  <p class="sec">Se não conseguir ler o QR, digite esta chave no aplicativo:<br><strong class="mono quebra chave-manual"><%= segredo %></strong></p>
+  <form method="post" action="/conta/2fa/ativar">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="campo"><label for="codigo">Código do aplicativo</label>
+      <input id="codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9 ]{6,7}" required></div>
+    <div class="form-acoes"><button class="btn">Ativar</button></div>
+  </form>
+</div>
+<% } else { %>
+<div class="cartao estreito">
+  <h2>Ativa <span class="etiqueta ok">desde <%= fmt(us.mfa_ativado_em) %></span></h2>
+  <p class="sec">Você tem <strong><%= restantes %></strong> código<%= restantes == 1 ? '' : 's' %> de recuperação sem uso. Cada um vale uma única vez, para entrar sem o celular.</p>
+  <% if (restantes <= 2) { %><div class="aviso aviso-alerta">Restam poucos códigos de recuperação. Gere novos.</div><% } %>
+  <form method="post" action="/conta/2fa/codigos" class="mt">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="campo"><label for="codigo-novos">Código do aplicativo</label>
+      <input id="codigo-novos" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <small>Os códigos de recuperação antigos deixam de valer.</small></div>
+    <button class="btn btn-sec">Gerar novos códigos de recuperação</button>
+  </form>
+  <% if (!obrigatorio) { %>
+  <form method="post" action="/conta/2fa/desativar" class="mt">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="campo"><label for="codigo-desl">Código do aplicativo</label>
+      <input id="codigo-desl" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>
+    <button class="btn btn-perigo">Desligar a verificação</button>
+  </form>
+  <% } else { %>
+  <p class="nota mt">Sua empresa exige a verificação para o seu perfil, por isso ela não pode ser desligada. Se trocar de celular, peça ao administrador para redefinir.</p>
+  <% } %>
+</div>
+<% } %>
+<%- include('partials/rodape') %>

@@ -60,6 +60,7 @@ Para produção use `SEED_DEMO=0`, crie um operador da plataforma (`npm run cria
 | `PORT` | 3000 | Porta HTTP |
 | `DATA_DIR` | `dados/` | Pasta local: segredo da sessão gerado e exportações |
 | `SESSION_SECRET` | gerado em `dados/.segredo-sessao` | Segredo do cookie de sessão. **Obrigatório com mais de um servidor** (todos com o mesmo valor) |
+| `MFA_KEY` | derivada do `SESSION_SECRET` | Chave que cifra os segredos da verificação em duas etapas no banco. Se mudar, todos precisam configurar a verificação de novo; em produção defina uma própria e guarde-a fora do servidor |
 | `SEED_DEMO` | ligado | `0` para não criar dados de demonstração |
 | `COOKIE_SECURE` | desligado | `1` quando servido por HTTPS |
 | `PUBLIC_URL` | endereço do acesso | Endereço público usado no QR dos documentos e no webhook do WhatsApp (ex.: `https://clinica.exemplo.com.br`) |
@@ -77,7 +78,6 @@ Para produção use `SEED_DEMO=0`, crie um operador da plataforma (`npm run cria
 - **Concorrência:** o conflito de horário do profissional é garantido pelo banco (restrição de exclusão), assim como "um caixa aberto por unidade". Pagamentos e lotes travam a linha enquanto são gravados, então dois servidores podem atender ao mesmo tempo.
 
 ## Perfis
-## Perfis
 
 - **Administrador** — usuários, profissionais (com especialidades e horários), especialidades, modelos de ficha e log de acesso. Também vê agenda e pacientes. **Não** vê conteúdo de prontuário.
 - **Recepção** — pacientes e agenda de todos os profissionais. Sem acesso ao prontuário.
@@ -91,6 +91,15 @@ Para produção use `SEED_DEMO=0`, crie um operador da plataforma (`npm run cria
 - **Log de acesso**: toda visualização, criação, correção, consulta de histórico e tentativa negada gera linha em `log_acesso` (também imutável). O administrador consulta em *Log de acesso*.
 - **Campos por especialidade**: cada especialidade tem até um modelo de ficha ativo. Campos não são apagados (só desativados) e cada resposta guarda o rótulo do momento do registro.
 - **Alergias**: o prontuário mostra no topo todas as alergias distintas já registradas.
+
+## Verificação em duas etapas
+
+- **Como funciona:** depois da senha, o sistema pede o código de 6 números de um aplicativo autenticador (Google Authenticator, Microsoft Authenticator ou outro compatível com TOTP, RFC 6238). Cada código vale uma única vez.
+- **Configuração:** em *Verificação em duas etapas* (abaixo do nome, no menu), a pessoa lê o QR com o celular e digita o primeiro código. O sistema mostra 8 códigos de recuperação, uma única vez; cada um substitui o celular num acesso.
+- **Exigência por empresa:** em *Segurança* (administrador), a empresa decide se exige a verificação de administradores e profissionais de saúde. Empresas novas já começam exigindo; nas de demonstração ela começa opcional. Quem ainda não configurou é levado à configuração no próximo acesso e não usa o resto do sistema antes disso. Para a recepção a verificação é sempre opcional.
+- **Celular perdido:** a pessoa entra com um código de recuperação, ou o administrador redefine a verificação na ficha do usuário. Ninguém redefine a própria.
+- **Proteções:** 5 códigos errados derrubam o login pela metade e o código precisa vir em até 10 minutos depois da senha. O segredo fica cifrado no banco (AES-256-GCM, chave `MFA_KEY`) e os códigos de recuperação, só como hash. Ativar, desligar, gerar códigos, usar código de recuperação, redefinir e mudar a exigência ficam no log de acesso.
+- **Limitação:** a equipe da plataforma (operadores) ainda entra só com senha.
 
 ## Financeiro
 

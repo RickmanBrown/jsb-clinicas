@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Código de verificação · JSB Clínicas</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/estilo.css">
+</head>
+<body>
+<div class="login-pg">
+  <section class="login-marca">
+    <div>
+      <%- include('partials/logo') %>
+      <h1>Agenda, pacientes e prontuário em um só lugar.</h1>
+      <p>Sistema de gestão para clínicas de qualquer especialidade.</p>
+    </div>
+    <p class="login-rodape">JSB Clínicas</p>
+  </section>
+  <section class="login-form">
+    <form class="cartao" method="post" action="/login/codigo">
+      <h2>Verificação em duas etapas</h2>
+      <p class="sec">Abra o aplicativo autenticador no celular e digite o código de 6 números da JSB Clínicas.</p>
+      <% if (erro) { %><div class="aviso aviso-erro" role="alert"><%= erro %></div><% } %>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="campo">
+        <label for="codigo">Código</label>
+        <input id="codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required autofocus>
+        <small>Sem o celular? Digite um dos códigos de recuperação (formato XXXX-XXXX).</small>
+      </div>
+      <button class="btn w100">Confirmar</button>
+      <p class="sec mt"><a href="/login">Voltar e entrar com outro usuário</a></p>
+    </form>
+  </section>
+</div>
+</body>
+</html>

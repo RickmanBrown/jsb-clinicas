@@ -41,6 +41,8 @@ async function semear(db, { log = true } = {}) {
     'JSB Clínicas (demonstração)', '00000000000000', 'Centro', 'Administração JSB', 'admin@jsb.local', h('admin@jsb.local'))).id);
   const vida = Number((await plataforma(db, 'SELECT plataforma_criar_empresa(?, ?, ?, ?, ?, ?) AS id',
     'Clínica Vida Exemplo (demonstração)', null, 'Matriz', 'Administração Vida', 'admin@vida.local', h('admin@vida.local'))).id);
+  // Na demonstração a verificação em duas etapas começa opcional, para os logins de exemplo entrarem direto.
+  for (const id of [jsb, vida]) await comEmpresa(id, () => db.prepare('UPDATE empresa SET mfa_obrigatorio = 0 WHERE id = ?').run(id));
   await comEmpresa(jsb, () => semearJSB(db));
   await comEmpresa(vida, () => semearVida(db));
   if (log) {

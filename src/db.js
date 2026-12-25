@@ -24,7 +24,7 @@ const TABELAS_EMPRESA = [
   'unidade', 'especialidade', 'profissional', 'profissional_especialidade', 'horario_atendimento', 'usuario', 'usuario_unidade',
   'paciente', 'consulta', 'modelo_ficha', 'campo_ficha', 'prontuario', 'resposta_ficha', 'log_acesso', 'preco', 'repasse',
   'cobranca', 'caixa', 'pagamento', 'despesa', 'convenio', 'plano', 'convenio_preco', 'profissional_convenio', 'carteirinha',
-  'lote', 'guia', 'glosa', 'documento', 'favorito', 'mensagem_whatsapp', 'exportacao_registro',
+  'lote', 'guia', 'glosa', 'documento', 'favorito', 'mensagem_whatsapp', 'exportacao_registro', 'mfa_recuperacao',
 ];
 // Tabelas sem coluna id (o INSERT não devolve id).
 const SEM_ID = new Set(['profissional_especialidade', 'usuario_unidade', 'preco', 'convenio_preco', 'profissional_convenio', 'whatsapp_recebida', 'sessao', 'schema_versao']);
@@ -769,6 +769,24 @@ RETURNS TABLE (empresa_id bigint) LANGUAGE sql STABLE SECURITY DEFINER SET searc
   SELECT DISTINCT empresa_id FROM mensagem_whatsapp WHERE telefone = p_telefone
 $$;
 `,
+  // 2: verificação em duas etapas (segredo criptografado pelo sistema, códigos de recuperação só em hash).
+  `
+ALTER TABLE usuario ADD COLUMN mfa_segredo text, ADD COLUMN mfa_ativo integer NOT NULL DEFAULT 0,
+  ADD COLUMN mfa_ativado_em text, ADD COLUMN mfa_ultimo_passo bigint NOT NULL DEFAULT 0;
+-- Empresa nova já exige a verificação de administradores e profissionais; as de demonstração começam sem exigir.
+ALTER TABLE empresa ADD COLUMN mfa_obrigatorio integer NOT NULL DEFAULT 1;
+UPDATE empresa SET mfa_obrigatorio = 0 WHERE nome LIKE '%(demonstração)%';
+CREATE TABLE mfa_recuperacao (
+  ${ID}, ${EMP},
+  usuario_id  bigint NOT NULL,
+  hash        text NOT NULL,
+  usado_em    text,
+  criado_em   ${AGORA},
+  UNIQUE (empresa_id, id),
+  ${fk('usuario_id', 'usuario')}
+);
+CREATE INDEX ix_mfa_recuperacao ON mfa_recuperacao (usuario_id);
+`,
 ];
 
 // Isolamento por empresa, permissões do usuário do sistema e funções restritas (rodado depois das migrações).
@@ -785,6 +803,7 @@ function sqlSeguranca(appRole) {
   r.push(`GRANT USAGE ON SCHEMA public TO ${appRole}`);
   r.push(`GRANT SELECT, INSERT, UPDATE, DELETE ON ${TABELAS_EMPRESA.join(', ')}, sessao, whatsapp_recebida TO ${appRole}`);
   r.push(`GRANT SELECT ON empresa, v_cobranca, v_guia, schema_versao TO ${appRole}`);
+  r.push(`GRANT UPDATE (mfa_obrigatorio) ON empresa TO ${appRole}`);
   r.push(`GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${appRole}`);
   r.push(`REVOKE ALL ON operador FROM ${appRole}`);
   for (const f of ['login_buscar(text)', 'documento_verificar(text)', 'whatsapp_empresa(bigint, text, text)', 'whatsapp_empresas_do_telefone(text)', 'empresas_ativas()',

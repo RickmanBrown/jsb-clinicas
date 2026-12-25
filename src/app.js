@@ -30,7 +30,9 @@ function criarApp(db, { segredo, whatsapp, enviarWhatsApp, exportacao = null } =
   app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
   require('./rotas/whatsapp').webhook(app, db, cfgWpp); // avisos da Meta: antes da sessão e do CSRF
   app.use(express.urlencoded({ extended: false, limit: '200kb' }));
-  app.use(auth.middlewareSessao(db, segredo || process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')));
+  const segredoSessao = segredo || process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+  require('./mfa').configurar(segredoSessao);
+  app.use(auth.middlewareSessao(db, segredoSessao));
   app.use(auth.csrf);
   app.use(auth.carregarUsuario(db));
 
@@ -67,6 +69,7 @@ function criarApp(db, { segredo, whatsapp, enviarWhatsApp, exportacao = null } =
   };
 
   require('./rotas/sessao')(app, db);
+  require('./rotas/mfa')(app, db);
   require('./rotas/documentos').publico(app, db); // verificação de documento pelo QR, sem login
   require('./rotas/plataforma')(app, db);         // equipe da plataforma: empresas e unidades
   app.use(auth.exigirLogin);

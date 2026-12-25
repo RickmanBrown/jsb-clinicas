@@ -48,4 +48,20 @@
   </div>
   <div class="form-acoes"><button class="btn">Salvar</button><a href="/usuarios">Cancelar</a></div>
 </form>
+<% if (ed) { %>
+<div class="cartao estreito">
+  <h2>Verificação em duas etapas</h2>
+  <% if (ed.mfa_ativo) { %>
+    <p class="sec">Ativa desde <%= fmt(ed.mfa_ativado_em) %>. Se a pessoa perdeu o celular e os códigos de recuperação, redefina: no próximo acesso ela configura de novo.</p>
+    <% if (ed.id !== usuario.id) { %>
+    <form method="post" action="/usuarios/<%= ed.id %>/mfa/redefinir">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn btn-perigo" data-confirma="Redefinir a verificação em duas etapas deste usuário?">Redefinir verificação</button>
+    </form>
+    <% } %>
+  <% } else { %>
+    <p class="sec">Ainda não configurada.</p>
+  <% } %>
+</div>
+<% } %>
 <%- include('../partials/rodape') %>

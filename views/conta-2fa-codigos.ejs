@@ -1,0 +1,12 @@
+<%- include('partials/topo') %>
+<div class="cab"><div><h1>Códigos de recuperação</h1>
+  <p><%= primeiraVez ? 'A verificação em duas etapas está ativa.' : 'Novos códigos gerados; os antigos não valem mais.' %></p></div></div>
+<div class="cartao estreito">
+  <div class="aviso aviso-alerta">Guarde estes códigos agora, num lugar seguro e fora do celular. Eles não serão mostrados de novo.</div>
+  <p class="sec">Se perder o celular, use um deles no lugar do código do aplicativo. Cada código vale uma única vez.</p>
+  <ul class="codigos mono">
+    <% codigos.forEach((c) => { %><li><%= c %></li><% }) %>
+  </ul>
+  <div class="form-acoes"><a class="btn" href="/">Já guardei, continuar</a></div>
+</div>
+<%- include('partials/rodape') %>
