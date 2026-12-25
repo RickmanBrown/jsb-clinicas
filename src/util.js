@@ -88,7 +88,10 @@ class ErroNegocio extends Error {
   }
 }
 
-module.exports = {
+// Busca por trecho (ILIKE), com %, _ e \ do texto tratados como caracteres comuns.
+const like = (q) => `%${String(q).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+module.exports = { like,
   dataISO, agora, paraDate, somarMinutos, somarDias, minutos, hhmm,
   dataValida, horaValida, DIAS, formatarData, idade, txt, int, ErroNegocio,
 };

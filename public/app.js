@@ -8,9 +8,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!window.confirm(b.dataset.confirma)) e.preventDefault();
   }));
 
+  // Troca de unidade no menu lateral.
+  document.querySelectorAll('select[data-envia-ao-mudar]').forEach((s) => s.addEventListener('change', () => s.form.submit()));
+
   // Vínculo com profissional só aparece para o perfil "profissional".
   const perfil = document.getElementById('perfil');
   const vinc = document.getElementById('vinculo-prof');
+  const unRec = document.getElementById('unidades-recepcao');
+  if (perfil && unRec) {
+    const verUn = () => { unRec.hidden = perfil.value !== 'recepcao'; };
+    perfil.addEventListener('change', verUn);
+    verUn();
+  }
   if (perfil && vinc) {
     const ver = () => { vinc.hidden = perfil.value !== 'profissional'; };
     perfil.addEventListener('change', ver);

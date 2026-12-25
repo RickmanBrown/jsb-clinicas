@@ -26,6 +26,14 @@
       </select>
     </div>
   </div>
+  <fieldset class="campo" id="unidades-recepcao">
+    <legend>Unidades em que atende (recepção)</legend>
+    <div class="checks">
+      <% const marc = (form && form.unidades) ? [].concat(form.unidades).map(Number) : unidadesMarcadas; %>
+      <% for (const un of unidadesAtivas) { %><label class="check"><input type="checkbox" name="unidades" value="<%= un.id %>" <%= marc.includes(un.id) || (!ed && !form && unidadesAtivas.length === 1) ? 'checked' : '' %>> <%= un.nome %></label><% } %>
+    </div>
+    <small>Administradores e profissionais têm acesso a todas as unidades.</small>
+  </fieldset>
   <div class="campo"><label for="senha" class="<%= ed ? '' : 'obrig' %>"><%= ed ? 'Nova senha' : 'Senha inicial' %></label>
     <input type="password" id="senha" name="senha" minlength="8" autocomplete="new-password" <%= ed ? '' : 'required' %>>
     <small><%= ed ? 'Deixe em branco para manter a senha atual.' : 'Mínimo de 8 caracteres. Oriente o usuário a trocá-la no primeiro acesso.' %></small></div>

@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const u = require('./util');
 const pront = require('./prontuario');
 const tiss = require('./tiss/xml');
-const { transacao } = require('./db');
+const { transacao, comEmpresa } = require('./db');
 const { ErroNegocio } = u;
 
 const TIPOS = {
@@ -99,87 +99,102 @@ function lerConteudo(tipo, b, consulta) {
   }
 }
 
-function emitir(db, usuario, pacienteId, tipo, b, ip) {
+// Unidade do documento: a da consulta (se vinculada) ou a unidade de trabalho de quem emite.
+// Dados do estabelecimento para o cabeçalho: razão social da unidade, ou empresa – unidade.
+async function dadosDaUnidade(db, unidadeId) {
+  const un = unidadeId ? await db.prepare('SELECT un.*, e.nome AS empresa_nome FROM unidade un JOIN empresa e ON e.id = un.empresa_id WHERE un.id = ?').get(unidadeId) : null;
+  if (!un) return { id: null, nome: 'JSB Clínicas' };
+  return { ...un, nome: un.razao_social || (un.nome === un.empresa_nome ? un.nome : `${un.empresa_nome} – ${un.nome}`) };
+}
+
+async function emitir(db, usuario, pacienteId, tipo, b, ip, unidadeId = null) {
   if (!TIPOS[tipo]) throw new ErroNegocio('Tipo de documento inválido.');
-  pront.exigirAcesso(db, usuario, pacienteId, ip);
-  const pac = db.prepare('SELECT * FROM paciente WHERE id = ?').get(pacienteId);
-  const prof = db.prepare('SELECT * FROM profissional WHERE id = ?').get(usuario.profissional_id);
-  const cli = db.prepare('SELECT * FROM clinica WHERE id = 1').get() || {};
+  (await pront.exigirAcesso(db, usuario, pacienteId, ip));
+  const pac = (await db.prepare('SELECT * FROM paciente WHERE id = ?').get(pacienteId));
+  const prof = (await db.prepare('SELECT * FROM profissional WHERE id = ?').get(usuario.profissional_id));
   let consulta = null;
   const cid = u.int(b.consulta_id);
   if (cid) {
-    consulta = db.prepare("SELECT * FROM consulta WHERE id = ? AND paciente_id = ? AND profissional_id = ? AND status NOT IN ('cancelada','faltou')")
-      .get(cid, pacienteId, prof.id);
+    consulta = (await db.prepare("SELECT * FROM consulta WHERE id = ? AND paciente_id = ? AND profissional_id = ? AND status NOT IN ('cancelada','faltou')")
+      .get(cid, pacienteId, prof.id));
     if (!consulta) throw new ErroNegocio('Consulta inválida para este documento.');
   }
+  // Unidade do documento: a da consulta; sem consulta, a unidade atual; sem ela, a do último atendimento do paciente com o profissional.
+  let unidadeDoc = consulta ? consulta.unidade_id : unidadeId;
+  if (!unidadeDoc && usuario.profissional_id) {
+    const ult = await db.prepare("SELECT unidade_id FROM consulta WHERE paciente_id = ? AND profissional_id = ? AND status <> 'cancelada' ORDER BY inicio DESC LIMIT 1")
+      .get(pacienteId, usuario.profissional_id);
+    unidadeDoc = ult ? ult.unidade_id : null;
+  }
+  const cli = await dadosDaUnidade(db, unidadeDoc);
   const conteudo = lerConteudo(tipo, b, consulta);
   const registro = registroProfissional(prof);
   if (!registro) throw new ErroNegocio('Seu cadastro não tem registro profissional (conselho e número). Peça ao administrador para completar.');
   if (tipo === 'receita_controle') {
     if (!pac.endereco) throw new ErroNegocio('A receita de controle especial exige o endereço do paciente. Peça à recepção para completar o cadastro.');
-    if (!cli.endereco) throw new ErroNegocio('A receita de controle especial exige o endereço da clínica (emitente). Peça ao administrador para completar em Dados da clínica.');
+    if (!cli.endereco) throw new ErroNegocio('A receita de controle especial exige o endereço da unidade (emitente). Peça ao administrador para completar no cadastro da unidade.');
   }
   const doc = {
     ...conteudo,
     itens: conteudo.itens ? conteudo.itens.map(({ favoritar, ...i }) => i) : undefined,
     paciente: { nome: pac.nome, cpf: pac.cpf, data_nascimento: pac.data_nascimento, endereco: pac.endereco },
     profissional: { nome: prof.nome, registro },
-    clinica: { nome: cli.razao_social || 'JSB Clínicas', cnpj: cli.cnpj, endereco: cli.endereco, cidade: cli.cidade, telefone: cli.telefone },
+    clinica: { nome: cli.nome, cnpj: cli.cnpj, endereco: cli.endereco, cidade: cli.cidade, telefone: cli.telefone },
   };
-  return transacao(db, () => {
+  return (await transacao(db, async () => {
     let codigo;
-    do codigo = novoCodigo(); while (db.prepare('SELECT 1 FROM documento WHERE codigo = ?').get(codigo));
-    const id = Number(db.prepare(`INSERT INTO documento (tipo, paciente_id, profissional_id, consulta_id, usuario_id, conteudo, codigo)
-                                  VALUES (?, ?, ?, ?, ?, ?, ?)`).run(tipo, pac.id, prof.id, consulta ? consulta.id : null, usuario.id, JSON.stringify(doc), codigo).lastInsertRowid);
+    do codigo = novoCodigo(); while ((await db.prepare('SELECT 1 FROM documento WHERE codigo = ?').get(codigo)));
+    const id = Number((await db.prepare(`INSERT INTO documento (tipo, paciente_id, profissional_id, consulta_id, unidade_id, usuario_id, conteudo, codigo)
+                                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(tipo, pac.id, prof.id, consulta ? consulta.id : null, cli.id, usuario.id, JSON.stringify(doc), codigo)).lastInsertRowid);
     for (const i of conteudo.itens || []) {
       if (i.favoritar) {
-        db.prepare('INSERT INTO favorito (profissional_id, medicamento, posologia, quantidade) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET quantidade = excluded.quantidade')
-          .run(prof.id, i.medicamento, i.posologia, i.quantidade);
+        (await db.prepare('INSERT INTO favorito (profissional_id, medicamento, posologia, quantidade) VALUES (?, ?, ?, ?) ON CONFLICT (profissional_id, medicamento, posologia) DO UPDATE SET quantidade = excluded.quantidade')
+          .run(prof.id, i.medicamento, i.posologia, i.quantidade));
       }
     }
-    pront.registrarLog(db, { usuario, pacienteId: pac.id, documentoId: id, acao: 'documento_emitir', detalhe: TIPOS[tipo], ip });
+    (await pront.registrarLog(db, { usuario, pacienteId: pac.id, documentoId: id, acao: 'documento_emitir', detalhe: TIPOS[tipo], ip }));
     return id;
-  });
+  }));
 }
 
-function obter(db, id) {
-  const d = db.prepare(`SELECT d.*, pr.nome AS profissional_nome, us.nome AS cancelado_por_nome FROM documento d
-                          JOIN profissional pr ON pr.id = d.profissional_id LEFT JOIN usuario us ON us.id = d.cancelado_por WHERE d.id = ?`).get(id);
+async function obter(db, id) {
+  const d = (await db.prepare(`SELECT d.*, pr.nome AS profissional_nome, us.nome AS cancelado_por_nome FROM documento d
+                          JOIN profissional pr ON pr.id = d.profissional_id LEFT JOIN usuario us ON us.id = d.cancelado_por WHERE d.id = ?`).get(id));
   if (!d) return null;
   return { ...d, dados: JSON.parse(d.conteudo) };
 }
 
 // Quem pode abrir o documento: o profissional que atende o paciente (como no prontuário) e a recepção, só para reimprimir.
 // O administrador vê que o documento existe, mas não o conteúdo.
-function podeAbrir(db, usuario, d) {
+async function podeAbrir(db, usuario, d) {
   if (usuario.perfil === 'recepcao') return true;
-  if (usuario.perfil === 'profissional') return pront.podeAcessar(db, usuario, d.paciente_id);
+  if (usuario.perfil === 'profissional') return (await pront.podeAcessar(db, usuario, d.paciente_id));
   return false;
 }
 
-function exigirAbrir(db, usuario, d, ip) {
-  if (!podeAbrir(db, usuario, d)) {
-    pront.registrarLog(db, { usuario, pacienteId: d.paciente_id, documentoId: d.id, acao: 'negado', detalhe: TIPOS[d.tipo], ip });
+async function exigirAbrir(db, usuario, d, ip) {
+  if (!(await podeAbrir(db, usuario, d))) {
+    (await pront.registrarLog(db, { usuario, pacienteId: d.paciente_id, documentoId: d.id, acao: 'negado', detalhe: TIPOS[d.tipo], ip }));
     throw new ErroNegocio('Acesso a documentos clínicos restrito ao profissional que atende o paciente e à recepção (reimpressão).', 403);
   }
 }
 
-function listarDoPaciente(db, pacienteId) {
-  return db.prepare(`SELECT d.id, d.tipo, d.codigo, d.criado_em, d.cancelado_em, d.profissional_id, d.consulta_id, pr.nome AS profissional_nome
-                       FROM documento d JOIN profissional pr ON pr.id = d.profissional_id WHERE d.paciente_id = ? ORDER BY d.id DESC`).all(pacienteId);
+async function listarDoPaciente(db, pacienteId) {
+  return (await db.prepare(`SELECT d.id, d.tipo, d.codigo, d.criado_em, d.cancelado_em, d.profissional_id, d.consulta_id, pr.nome AS profissional_nome
+                       FROM documento d JOIN profissional pr ON pr.id = d.profissional_id WHERE d.paciente_id = ? ORDER BY d.id DESC`).all(pacienteId));
 }
 
-function cancelar(db, usuario, id, motivo, ip) {
-  const d = obter(db, id);
+async function cancelar(db, usuario, id, motivo, ip) {
+  const d = (await obter(db, id));
   if (!d) throw new ErroNegocio('Documento não encontrado.', 404);
   if (usuario.perfil !== 'profissional' || usuario.profissional_id !== d.profissional_id) throw new ErroNegocio('Só quem emitiu o documento pode cancelá-lo.', 403);
   if (d.cancelado_em) throw new ErroNegocio('Este documento já está cancelado.');
   const m = u.txt(motivo, 300);
   if (!m) throw new ErroNegocio('Informe o motivo do cancelamento.');
-  transacao(db, () => {
-    db.prepare("UPDATE documento SET cancelado_em = datetime('now','localtime'), cancelado_por = ?, motivo_cancelamento = ? WHERE id = ?").run(usuario.id, m, d.id);
-    pront.registrarLog(db, { usuario, pacienteId: d.paciente_id, documentoId: d.id, acao: 'documento_cancelar', detalhe: TIPOS[d.tipo], ip });
-  });
+  (await transacao(db, async () => {
+    (await db.prepare("UPDATE documento SET cancelado_em = agora(), cancelado_por = ?, motivo_cancelamento = ? WHERE id = ?").run(usuario.id, m, d.id));
+    (await pront.registrarLog(db, { usuario, pacienteId: d.paciente_id, documentoId: d.id, acao: 'documento_cancelar', detalhe: TIPOS[d.tipo], ip }));
+  }));
 }
 
 // Verificação pública pelo código do QR: mostra só o mínimo para conferir a autenticidade (LGPD).
@@ -187,10 +202,13 @@ function iniciais(nome) {
   const conectivos = ['de', 'da', 'do', 'das', 'dos', 'e'];
   return String(nome || '').split(/\s+/).filter((p) => p && !conectivos.includes(p.toLowerCase())).map((p) => `${p[0].toUpperCase()}.`).join(' ');
 }
-function verificar(db, codigoBruto) {
+async function verificar(db, codigoBruto) {
   const codigo = normalizarCodigo(codigoBruto);
   if (!codigo) return null;
-  const d = db.prepare('SELECT * FROM documento WHERE codigo = ?').get(codigo);
+  // A verificação é pública (sem login): acha a empresa do código e lê o documento só dentro dela.
+  const achado = await db.prepare('SELECT * FROM documento_verificar(?)').get(codigo);
+  if (!achado) return null;
+  const d = await comEmpresa(achado.empresa_id, () => db.prepare('SELECT * FROM documento WHERE id = ?').get(achado.id));
   if (!d) return null;
   const dados = JSON.parse(d.conteudo);
   return {
@@ -200,11 +218,11 @@ function verificar(db, codigoBruto) {
 }
 
 // Favoritos do profissional.
-function favoritos(db, profissionalId) {
-  return db.prepare('SELECT * FROM favorito WHERE profissional_id = ? ORDER BY medicamento, posologia').all(profissionalId);
+async function favoritos(db, profissionalId) {
+  return (await db.prepare('SELECT * FROM favorito WHERE profissional_id = ? ORDER BY medicamento, posologia').all(profissionalId));
 }
 
 module.exports = {
   TIPOS, MAX_ITENS, MAX_CONTROLE, novoCodigo, normalizarCodigo, registroProfissional, lerConteudo, emitir, obter, podeAbrir, exigirAbrir,
-  listarDoPaciente, cancelar, verificar, iniciais, favoritos,
+  listarDoPaciente, cancelar, verificar, iniciais, favoritos, dadosDaUnidade,
 };

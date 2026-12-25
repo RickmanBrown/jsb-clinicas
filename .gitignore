@@ -8,3 +8,5 @@ dados/
 *.log
 *.jsbbak
 .chave-backup
+*.jsbexp
+.chave-exportacao

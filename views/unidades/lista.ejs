@@ -1,0 +1,23 @@
+<%- include('../partials/topo') %>
+<div class="cab">
+  <div><h1>Unidades</h1><p>Filiais de <%= usuario.empresa_nome %>. Pacientes, prontuários e cadastros valem para todas; agenda, caixa e despesas são de cada unidade.</p></div>
+  <div class="acoes"><a class="btn" href="/unidades/nova">Nova unidade</a></div>
+</div>
+<div class="cartao">
+  <table class="tabela">
+    <thead><tr><th>Unidade</th><th>Endereço</th><th>CNES</th><th>Horários</th><th>Recepção</th><th>Situação</th></tr></thead>
+    <tbody>
+    <% for (const un of unidades) { %>
+      <tr>
+        <td><a href="/unidades/<%= un.id %>"><%= un.nome %></a><% if (un.razao_social) { %><br><small><%= un.razao_social %></small><% } %></td>
+        <td><%= [un.endereco, un.cidade].filter(Boolean).join(', ') || '—' %></td>
+        <td><%= un.cnes || '—' %></td>
+        <td><%= un.horarios %></td>
+        <td><%= un.recepcionistas %></td>
+        <td><span class="etiqueta <%= un.ativo ? '' : 'inativo' %>"><%= un.ativo ? 'Ativa' : 'Inativa' %></span></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/rodape') %>

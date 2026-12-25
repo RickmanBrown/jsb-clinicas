@@ -6,7 +6,7 @@
 <div class="cab">
   <div>
     <h1><%= ehProf ? 'Minha agenda' : 'Agenda' %></h1>
-    <p><%= diaSemana %>, <%= fmt(data) %><%= data === hoje ? ' · hoje' : '' %><%= prof && !ehProf ? ' · ' + prof.nome : '' %></p>
+    <p><%= diaSemana %>, <%= fmt(data) %><%= data === hoje ? ' · hoje' : '' %><%= prof && !ehProf ? ' · ' + prof.nome : '' %><%= unidade ? ' · unidade ' + unidade.nome : '' %></p>
   </div>
   <form class="filtros" method="get" action="/agenda">
     <% if (!ehProf) { %>
@@ -39,7 +39,9 @@
       <% } else { %>
         <div class="grade-horarios">
           <% for (const g of grade) { %>
-            <% if (g.consulta) { %>
+            <% if (g.consulta && g.outraUnidade) { %>
+              <span class="slot ocupado" title="Em atendimento na unidade <%= g.consulta.unidade_nome %>"><%= g.hora %><small><%= g.consulta.unidade_nome %></small></span>
+            <% } else if (g.consulta) { %>
               <a class="slot ocupado" href="/consultas/<%= g.consulta.id %>" title="<%= g.consulta.paciente_nome %>"><%= g.hora %><small><%= g.consulta.paciente_nome.split(' ')[0] %></small></a>
             <% } else if (g.livre && !ehProf) { %>
               <a class="slot livre <%= horaSel === g.hora ? 'sel' : '' %>" href="<%= q(data, '&hora=' + g.hora) %>#agendar"><%= g.hora %></a>

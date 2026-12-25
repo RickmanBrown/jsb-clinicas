@@ -29,7 +29,7 @@
       <div class="aviso aviso-alerta">Receituário de controle especial (Portaria SVS/MS 344/98), em duas vias: a 1ª fica retida na farmácia.
         Use para as listas C1, C5 e adendos das listas A1/A2/B1; até 3 medicamentos por receita. <strong>Notificações de receita A (amarela) e B (azul) não são geradas aqui</strong>: usam talonário numerado da Vigilância Sanitária.
         <% if (!p.endereco) { %><br><strong>O paciente não tem endereço cadastrado</strong>, obrigatório nesta receita: peça à recepção para completar.<% } %>
-        <% if (!clinica.endereco) { %><br><strong>A clínica não tem endereço cadastrado</strong> (Dados da clínica), obrigatório nesta receita.<% } %>
+        <% if (!clinica.endereco) { %><br><strong>A unidade não tem endereço cadastrado</strong> (cadastro da unidade), obrigatório nesta receita.<% } %>
       </div>
     <% } %>
     <% if (favoritos.length) { %>

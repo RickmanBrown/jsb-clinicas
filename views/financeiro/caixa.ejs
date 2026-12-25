@@ -3,7 +3,7 @@
 <div class="cab">
   <div>
     <% if (verHistorico) { %><div class="migalha"><a href="/financeiro/caixa">Caixa</a> › #<%= r.id %></div><% } %>
-    <h1><%= verHistorico ? 'Caixa #' + r.id : 'Caixa' %></h1>
+    <h1><%= verHistorico ? 'Caixa #' + r.id : 'Caixa' %><% if (!verHistorico && unidade) { %> · <%= unidade.nome %><% } %></h1>
     <p><%= r ? (aberto ? 'Aberto' : 'Fechado') + ' · aberto em ' + fmt(r.aberto_em) + ' por ' + r.aberto_por_nome : 'Nenhum caixa aberto' %><%= r && r.fechado_em ? ' · fechado em ' + fmt(r.fechado_em) + ' por ' + r.fechado_por_nome : '' %></p>
   </div>
 </div>

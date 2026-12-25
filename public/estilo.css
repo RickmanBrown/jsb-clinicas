@@ -307,3 +307,9 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--verde); marg
 .consentimento legend { font-weight: 600; color: var(--verde); padding: 0 6px; font-size: .9rem; }
 .consentimento small { display: block; margin-top: 6px; color: var(--texto-2); }
 .cmd { display: block; font-family: ui-monospace, Consolas, monospace; font-size: .8rem; background: var(--cinza); border: 1px solid var(--cinza-2); border-radius: 6px; padding: 4px 8px; margin-top: 4px; white-space: nowrap; overflow-x: auto; }
+
+/* Empresa e unidade no menu lateral */
+.empresa-atual { margin: 4px 0 14px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,.08); font-size: .85rem; }
+.empresa-atual strong { display: block; color: #fff; margin-bottom: 4px; }
+.empresa-atual span { color: rgba(255,255,255,.8); }
+.troca-unidade select { width: 100%; padding: 4px 6px; font-size: .85rem; }

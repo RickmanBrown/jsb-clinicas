@@ -1,37 +1,47 @@
-// Ponto de entrada: node server.js
+// Ponto de entrada: node server.js (lê o arquivo .env, se existir).
 const path = require('node:path');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+
+const arquivoEnv = path.join(__dirname, '.env');
+if (fs.existsSync(arquivoEnv)) process.loadEnvFile(arquivoEnv);
+
 const { abrir } = require('./src/db');
 const { criarApp } = require('./src/app');
 const lembretes = require('./src/lembretes');
-const backup = require('./src/backup');
-const { semear, semearFinanceiro, semearConvenios, semearDocumentos, semearLembretes } = require('./src/seed');
+const exportacao = require('./src/exportacao');
+const { semear } = require('./src/seed');
 
-const arquivo = process.env.DB_FILE || path.join(__dirname, 'dados', 'jsb.db');
-const db = abrir(arquivo);
-if (process.env.SEED_DEMO !== '0' && !semear(db)) { // banco de demonstração antigo ganha os módulos novos
-  semearFinanceiro(db);
-  semearConvenios(db);
-  semearDocumentos(db);
-  semearLembretes(db);
+async function main() {
+  // Migra com DATABASE_ADMIN_URL (dono das tabelas) e roda com DATABASE_URL (usuário sem privilégios, sujeito ao isolamento por empresa).
+  const db = await abrir();
+  if (process.env.SEED_DEMO !== '0') await semear(db);
+
+  // Pasta local do servidor: segredo da sessão gerado e exportações (se EXPORT_DIR não for definido).
+  const dirDados = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'dados'));
+  let segredo = process.env.SESSION_SECRET;
+  if (!segredo) {
+    const f = path.join(dirDados, '.segredo-sessao');
+    if (!fs.existsSync(f)) {
+      fs.mkdirSync(dirDados, { recursive: true });
+      fs.writeFileSync(f, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+    }
+    segredo = fs.readFileSync(f, 'utf8').trim();
+  }
+
+  const porta = Number(process.env.PORT) || 3000;
+  const whatsapp = lembretes.configDoAmbiente();
+  const cfgExport = exportacao.configDoAmbiente(dirDados);
+  criarApp(db, { segredo, whatsapp, exportacao: cfgExport }).listen(porta, () => {
+    console.log(`JSB Clínicas em http://localhost:${porta}`);
+    console.log(whatsapp.ativo ? 'Lembretes por WhatsApp: envio pela API oficial ativo.' : 'Lembretes por WhatsApp: modo de teste (configure WHATSAPP_TOKEN e WHATSAPP_PHONE_NUMBER_ID para enviar).');
+    console.log(cfgExport.ativo ? `Exportação diária por empresa a partir das ${cfgExport.hora}h em ${cfgExport.dir}` : 'Exportação automática desligada (EXPORT=0).');
+  });
+  lembretes.iniciarAgendador(db, whatsapp);
+  exportacao.iniciarAgendador(db, cfgExport);
 }
 
-// Segredo da sessão: variável de ambiente ou arquivo local gerado na primeira execução.
-let segredo = process.env.SESSION_SECRET;
-if (!segredo) {
-  const f = path.join(path.dirname(arquivo), '.segredo-sessao');
-  if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
-  segredo = fs.readFileSync(f, 'utf8').trim();
-}
-
-const porta = Number(process.env.PORT) || 3000;
-const whatsapp = lembretes.configDoAmbiente();
-const cfgBackup = backup.configDoAmbiente(path.dirname(path.resolve(arquivo)));
-criarApp(db, { segredo, whatsapp, backup: cfgBackup }).listen(porta, () => {
-  console.log(`JSB Clínicas em http://localhost:${porta}`);
-  console.log(whatsapp.ativo ? 'Lembretes por WhatsApp: envio pela API oficial ativo.' : 'Lembretes por WhatsApp: modo de teste (configure WHATSAPP_TOKEN e WHATSAPP_PHONE_NUMBER_ID para enviar).');
+main().catch((e) => {
+  console.error('Não foi possível iniciar o JSB Clínicas:', e.message);
+  process.exit(1);
 });
-lembretes.iniciarAgendador(db, whatsapp);
-backup.iniciarAgendador(db, cfgBackup);
-console.log(cfgBackup.ativo ? `Backup diário a partir das ${cfgBackup.hora}h em ${cfgBackup.dir}` : 'Backup automático desligado (BACKUP=0).');

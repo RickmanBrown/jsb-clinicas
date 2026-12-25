@@ -29,14 +29,14 @@ function lerPaciente(b) {
 }
 
 // Autorização (LGPD) para lembretes por WhatsApp: guarda quando e por quem foi dada ou retirada.
-function gravarAutorizacaoWhatsApp(db, id, marcado, usuario) {
-  const atual = db.prepare('SELECT whatsapp_autorizado FROM paciente WHERE id = ?').get(id);
+async function gravarAutorizacaoWhatsApp(db, id, marcado, usuario) {
+  const atual = (await db.prepare('SELECT whatsapp_autorizado FROM paciente WHERE id = ?').get(id));
   if (!atual || Boolean(atual.whatsapp_autorizado) === marcado) return;
   if (marcado) {
-    db.prepare(`UPDATE paciente SET whatsapp_autorizado = 1, whatsapp_autorizado_em = ?, whatsapp_autorizado_por = ?, whatsapp_revogado_em = NULL
-                 WHERE id = ?`).run(u.agora(), usuario.id, id);
+    (await db.prepare(`UPDATE paciente SET whatsapp_autorizado = 1, whatsapp_autorizado_em = ?, whatsapp_autorizado_por = ?, whatsapp_revogado_em = NULL
+                 WHERE id = ?`).run(u.agora(), usuario.id, id));
   } else {
-    db.prepare('UPDATE paciente SET whatsapp_autorizado = 0, whatsapp_revogado_em = ? WHERE id = ?').run(u.agora(), id);
+    (await db.prepare('UPDATE paciente SET whatsapp_autorizado = 0, whatsapp_revogado_em = ? WHERE id = ?').run(u.agora(), id));
   }
 }
 
@@ -50,22 +50,22 @@ function erroUnico(e) {
 module.exports = (app, db) => {
   const gestao = exigirPerfil('admin', 'recepcao');
 
-  app.get('/pacientes', exigirPerfil('admin', 'recepcao', 'profissional'), (req, res) => {
+  app.get('/pacientes', exigirPerfil('admin', 'recepcao', 'profissional'), async (req, res) => {
     const q = u.txt(req.query.q, 100);
     const params = [];
     let where = 'WHERE 1=1';
     if (q) {
-      where += ' AND (p.nome LIKE ? OR p.cpf LIKE ? OR p.telefone LIKE ?)';
-      params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+      where += ' AND (p.nome ILIKE ? OR p.cpf LIKE ? OR p.telefone LIKE ?)';
+      params.push(u.like(q), u.like(q), u.like(q));
     }
     if (req.usuario.perfil === 'profissional') {
       where += " AND EXISTS (SELECT 1 FROM consulta c WHERE c.paciente_id = p.id AND c.profissional_id = ? AND c.status <> 'cancelada')";
       params.push(req.usuario.profissional_id);
     }
-    const pacientes = db.prepare(`
+    const pacientes = (await db.prepare(`
       SELECT p.*, (SELECT MIN(c.inicio) FROM consulta c WHERE c.paciente_id = p.id AND c.inicio >= ?
                      AND c.status IN ('agendada','confirmada')) AS proxima
-        FROM paciente p ${where} ORDER BY p.nome LIMIT 200`).all(u.agora(), ...params);
+        FROM paciente p ${where} ORDER BY p.nome LIMIT 200`).all(u.agora(), ...params));
     res.render('pacientes/lista', { titulo: 'Pacientes', ativo: 'pacientes', pacientes, q: q || '' });
   });
 
@@ -73,16 +73,16 @@ module.exports = (app, db) => {
     res.render('pacientes/form', { titulo: 'Novo paciente', ativo: 'pacientes', paciente: null });
   });
 
-  app.post('/pacientes', gestao, (req, res) => {
+  app.post('/pacientes', gestao, async (req, res) => {
     try {
       const p = lerPaciente(req.body);
       let r;
       try {
-        r = db.prepare(`INSERT INTO paciente (nome, cpf, data_nascimento, sexo, telefone, email, endereco, observacoes)
+        r = (await db.prepare(`INSERT INTO paciente (nome, cpf, data_nascimento, sexo, telefone, email, endereco, observacoes)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-          .run(p.nome, p.cpf, p.data_nascimento, p.sexo, p.telefone, p.email, p.endereco, p.observacoes);
+          .run(p.nome, p.cpf, p.data_nascimento, p.sexo, p.telefone, p.email, p.endereco, p.observacoes));
       } catch (e) { throw erroUnico(e); }
-      gravarAutorizacaoWhatsApp(db, Number(r.lastInsertRowid), req.body.whatsapp_autorizado === '1', req.usuario);
+      (await gravarAutorizacaoWhatsApp(db, Number(r.lastInsertRowid), req.body.whatsapp_autorizado === '1', req.usuario));
       req.avisar('Paciente cadastrado.');
       res.redirect(`/pacientes/${r.lastInsertRowid}`);
     } catch (e) {
@@ -90,44 +90,44 @@ module.exports = (app, db) => {
     }
   });
 
-  app.get('/pacientes/:id', exigirPerfil('admin', 'recepcao', 'profissional'), (req, res) => {
+  app.get('/pacientes/:id', exigirPerfil('admin', 'recepcao', 'profissional'), async (req, res) => {
     const id = u.int(req.params.id);
-    const paciente = db.prepare(`SELECT p.*, us.nome AS whatsapp_autorizado_por_nome FROM paciente p
-                                   LEFT JOIN usuario us ON us.id = p.whatsapp_autorizado_por WHERE p.id = ?`).get(id);
+    const paciente = (await db.prepare(`SELECT p.*, us.nome AS whatsapp_autorizado_por_nome FROM paciente p
+                                   LEFT JOIN usuario us ON us.id = p.whatsapp_autorizado_por WHERE p.id = ?`).get(id));
     if (!paciente) throw new u.ErroNegocio('Paciente não encontrado.', 404);
     const ehProf = req.usuario.perfil === 'profissional';
-    if (ehProf && !podeAcessar(db, req.usuario, id)) throw new u.ErroNegocio('Este paciente não está na sua agenda.', 403);
+    if (ehProf && !(await podeAcessar(db, req.usuario, id))) throw new u.ErroNegocio('Este paciente não está na sua agenda.', 403);
 
-    const consultas = db.prepare(`
+    const consultas = (await db.prepare(`
       SELECT c.*, pr.nome AS profissional_nome, e.nome AS especialidade_nome
         FROM consulta c JOIN profissional pr ON pr.id = c.profissional_id
         LEFT JOIN especialidade e ON e.id = c.especialidade_id
        WHERE c.paciente_id = ? ${ehProf ? 'AND c.profissional_id = ?' : ''}
-       ORDER BY c.inicio DESC LIMIT 50`).all(id, ...(ehProf ? [req.usuario.profissional_id] : []));
-    const carteirinhas = ehProf ? [] : conv.carteirinhasDoPaciente(db, id, { todas: true });
-    const planos = ehProf ? [] : db.prepare(`SELECT pl.id, pl.nome, cv.nome AS convenio_nome FROM plano pl JOIN convenio cv ON cv.id = pl.convenio_id
-                                              WHERE pl.ativo = 1 AND cv.ativo = 1 ORDER BY cv.nome, pl.nome`).all();
-    const documentos = ehProf ? [] : require('../documentos').listarDoPaciente(db, id);
+       ORDER BY c.inicio DESC LIMIT 50`).all(id, ...(ehProf ? [req.usuario.profissional_id] : [])));
+    const carteirinhas = ehProf ? [] : (await conv.carteirinhasDoPaciente(db, id, { todas: true }));
+    const planos = ehProf ? [] : (await db.prepare(`SELECT pl.id, pl.nome, cv.nome AS convenio_nome FROM plano pl JOIN convenio cv ON cv.id = pl.convenio_id
+                                              WHERE pl.ativo = 1 AND cv.ativo = 1 ORDER BY cv.nome, pl.nome`).all());
+    const documentos = ehProf ? [] : (await require('../documentos').listarDoPaciente(db, id));
     res.render('pacientes/ver', { titulo: paciente.nome, ativo: 'pacientes', paciente, consultas, ehProf, carteirinhas, planos, documentos,
       TIPOS_DOC: require('../documentos').TIPOS, hoje: u.dataISO(), celularWpp: require('../lembretes').celularWhatsApp(paciente.telefone) });
   });
 
-  app.get('/pacientes/:id/editar', gestao, (req, res) => {
-    const paciente = db.prepare('SELECT * FROM paciente WHERE id = ?').get(u.int(req.params.id));
+  app.get('/pacientes/:id/editar', gestao, async (req, res) => {
+    const paciente = (await db.prepare('SELECT * FROM paciente WHERE id = ?').get(u.int(req.params.id)));
     if (!paciente) throw new u.ErroNegocio('Paciente não encontrado.', 404);
     res.render('pacientes/form', { titulo: 'Editar paciente', ativo: 'pacientes', paciente });
   });
 
-  app.post('/pacientes/:id', gestao, (req, res) => {
+  app.post('/pacientes/:id', gestao, async (req, res) => {
     const id = u.int(req.params.id);
     try {
       const p = lerPaciente(req.body);
       try {
-        db.prepare(`UPDATE paciente SET nome = ?, cpf = ?, data_nascimento = ?, sexo = ?, telefone = ?, email = ?,
+        (await db.prepare(`UPDATE paciente SET nome = ?, cpf = ?, data_nascimento = ?, sexo = ?, telefone = ?, email = ?,
                     endereco = ?, observacoes = ? WHERE id = ?`)
-          .run(p.nome, p.cpf, p.data_nascimento, p.sexo, p.telefone, p.email, p.endereco, p.observacoes, id);
+          .run(p.nome, p.cpf, p.data_nascimento, p.sexo, p.telefone, p.email, p.endereco, p.observacoes, id));
       } catch (e) { throw erroUnico(e); }
-      gravarAutorizacaoWhatsApp(db, id, req.body.whatsapp_autorizado === '1', req.usuario);
+      (await gravarAutorizacaoWhatsApp(db, id, req.body.whatsapp_autorizado === '1', req.usuario));
       req.avisar('Dados do paciente atualizados.');
       res.redirect(`/pacientes/${id}`);
     } catch (e) {

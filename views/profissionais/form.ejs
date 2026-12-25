@@ -64,6 +64,7 @@
         <tbody>
         <% for (const h of horarios) { %>
           <tr>
+            <td><%= h.unidade_nome %></td>
             <td><%= DIAS[h.dia_semana] %></td>
             <td class="hora"><%= h.hora_inicio %>–<%= h.hora_fim %></td>
             <td class="direita">
@@ -81,6 +82,10 @@
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <fieldset>
           <legend>Adicionar horário</legend>
+          <div class="campo"><label for="unidade_id">Unidade</label>
+            <select id="unidade_id" name="unidade_id" required>
+              <% for (const un of unidadesAtivas) { %><option value="<%= un.id %>"><%= un.nome %></option><% } %>
+            </select></div>
           <div class="checks campo">
             <% [1, 2, 3, 4, 5, 6, 0].forEach(d => { %><label class="check"><input type="checkbox" name="dias" value="<%= d %>"> <%= DIAS[d].slice(0, 3) %></label><% }) %>
           </div>

@@ -8,8 +8,8 @@ const { ROTULO_STATUS } = require('./agenda');
 const lembretes = require('./lembretes');
 
 // opcoes.whatsapp / opcoes.enviarWhatsApp: configuração e envio dos lembretes (os testes passam versões próprias).
-// opcoes.backup: configuração dos backups (sem ela, a tela de backups avisa que não está configurado).
-function criarApp(db, { segredo, whatsapp, enviarWhatsApp, backup = null } = {}) {
+// opcoes.exportacao: configuração das exportações criptografadas por empresa (sem ela, a tela avisa que não está configurado).
+function criarApp(db, { segredo, whatsapp, enviarWhatsApp, exportacao = null } = {}) {
   const app = express();
   const cfgWpp = whatsapp || lembretes.configDoAmbiente();
   const enviarWpp = enviarWhatsApp || lembretes.criarEnviador(cfgWpp);
@@ -35,12 +35,13 @@ function criarApp(db, { segredo, whatsapp, enviarWhatsApp, backup = null } = {})
   app.use(auth.carregarUsuario(db));
 
   // Mensagens de uma requisição para a seguinte (após redirect).
-  app.use((req, res, next) => {
+  app.use(async (req, res, next) => {
     res.locals.flash = req.session.flash || null;
     res.locals.form = req.session.form || null;
     delete req.session.flash;
-    res.locals.lembretesPendentes = req.usuario && req.usuario.perfil !== 'profissional' ? lembretes.pendentes(db) : 0;
+    res.locals.lembretesPendentes = req.usuario && req.usuario.perfil !== 'profissional' ? (await lembretes.pendentes(db)) : 0;
     delete req.session.form;
+    res.locals.caminho = req.originalUrl;
     req.avisar = (msg, tipo = 'ok') => { req.session.flash = { tipo, msg }; };
     // Em erro de regra de negócio: guarda os dados digitados e volta para o formulário.
     req.voltar = (e, url) => {
@@ -53,7 +54,7 @@ function criarApp(db, { segredo, whatsapp, enviarWhatsApp, backup = null } = {})
     next();
   });
 
-  Object.assign(app.locals, { ativo: '', usuario: null, flash: null, form: null, csrf: '', lembretesPendentes: 0 });
+  Object.assign(app.locals, { ativo: '', usuario: null, operador: null, unidade: null, unidades: [], flash: null, form: null, csrf: '', lembretesPendentes: 0, caminho: '/' });
   app.locals.fmt = u.formatarData;
   app.locals.moeda = require('./financeiro').moeda;
   app.locals.idade = u.idade;
@@ -67,18 +68,20 @@ function criarApp(db, { segredo, whatsapp, enviarWhatsApp, backup = null } = {})
 
   require('./rotas/sessao')(app, db);
   require('./rotas/documentos').publico(app, db); // verificação de documento pelo QR, sem login
+  require('./rotas/plataforma')(app, db);         // equipe da plataforma: empresas e unidades
   app.use(auth.exigirLogin);
-  require('./rotas/painel')(app, db, backup);
+  require('./rotas/painel')(app, db, exportacao);
   require('./rotas/pacientes')(app, db);
   require('./rotas/agenda')(app, db);
   require('./rotas/prontuario')(app, db);
   require('./rotas/cadastros')(app, db);
+  require('./rotas/unidades')(app, db);
   require('./rotas/modelos')(app, db);
   require('./rotas/financeiro')(app, db);
   require('./rotas/convenios')(app, db);
   require('./rotas/documentos').privado(app, db);
   require('./rotas/whatsapp').privado(app, db, cfgWpp, enviarWpp);
-  require('./rotas/backup')(app, db, backup);
+  require('./rotas/exportacao')(app, db, exportacao);
 
   app.use((req, res) => res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' }));
   // eslint-disable-next-line no-unused-vars

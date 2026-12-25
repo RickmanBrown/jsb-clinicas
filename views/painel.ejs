@@ -3,7 +3,7 @@
 <div class="cab">
   <div>
     <h1><%= ehProf ? 'Meu dia' : 'Painel' %></h1>
-    <p><%= DIAS[new Date().getDay()] %>, <%= fmt(hoje) %></p>
+    <p><%= DIAS[new Date().getDay()] %>, <%= fmt(hoje) %><%= !ehProf && unidade ? ' · unidade ' + unidade.nome : '' %></p>
   </div>
   <div class="acoes">
     <a class="btn btn-sec" href="/agenda"><%= ehProf ? 'Ver minha agenda' : 'Abrir agenda' %></a>
@@ -12,12 +12,12 @@
 </div>
 
 <% if (backup && (backup.estado !== 'ok' || backup.ultimaFalhou || !backup.ativo)) { %>
-  <div class="aviso aviso-erro" role="alert"><strong>Backup:</strong>
-    <% if (!backup.ativo) { %>o backup automático está desligado (BACKUP=0).
-    <% } else if (backup.estado === 'nunca') { %>ainda não existe nenhum backup do banco.
-    <% } else if (backup.estado === 'atrasado') { %>o último backup bom é de <%= fmt(backup.ultimo.criado_em) %>, há mais de um dia.
+  <div class="aviso aviso-erro" role="alert"><strong>Exportação de dados:</strong>
+    <% if (!backup.ativo) { %>a exportação automática está desligada (EXPORT=0).
+    <% } else if (backup.estado === 'nunca') { %>ainda não existe nenhuma exportação dos dados da empresa.
+    <% } else if (backup.estado === 'atrasado') { %>a última exportação boa é de <%= fmt(backup.ultimo.criado_em) %>, há mais de um dia.
     <% } else { %>a última tentativa falhou (<%= backup.falha.erro %>).<% } %>
-    <a href="/backups">Ver backups</a></div>
+    <a href="/exportacoes">Ver exportações</a></div>
 <% } %>
 <div class="kpis">
   <div class="kpi destaque"><div class="n"><%= doDia.filter(c => c.status !== 'cancelada').length %></div><div class="r">Consultas hoje</div></div>

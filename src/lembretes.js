@@ -3,7 +3,7 @@
 // nome, data, hora, profissional e endereço. Sem a conta da Meta configurada, funciona em modo de teste (simulado).
 const crypto = require('node:crypto');
 const u = require('./util');
-const { transacao } = require('./db');
+const { transacao, comEmpresa } = require('./db');
 const { ErroNegocio } = u;
 
 const STATUS = { pendente: 'Enviando', simulada: 'Simulada (teste)', enviada: 'Enviada', entregue: 'Entregue', lida: 'Lida', falhou: 'Falhou' };
@@ -46,12 +46,12 @@ const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 const dataBR = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 // Parâmetros do modelo (na ordem {{1}}…{{6}}) e o texto equivalente, para mostrar na tela.
-function parametros(db, consulta) {
-  const cli = db.prepare('SELECT * FROM clinica WHERE id = 1').get() || {};
+async function parametros(db, consulta) {
+  const cli = (await db.prepare(`SELECT un.*, e.nome AS empresa_nome FROM unidade un JOIN empresa e ON e.id = un.empresa_id WHERE un.id = ?`).get(consulta.unidade_id)) || {};
   const dia = u.DIAS[u.paraDate(consulta.inicio.slice(0, 10)).getDay()].toLowerCase();
   return [
     primeiroNome(consulta.paciente_nome),
-    cli.razao_social || 'JSB Clínicas',
+    cli.razao_social || cli.empresa_nome || 'JSB Clínicas',
     `${dia}, ${dataBR(consulta.inicio)}`,
     consulta.inicio.slice(11, 16),
     consulta.profissional_nome,
@@ -112,19 +112,19 @@ async function enviarUma(db, c, { cfg, enviar, usuario = null, manual = false })
   const telefone = celularWhatsApp(c.telefone);
   let id;
   try {
-    id = Number(db.prepare(`INSERT INTO mensagem_whatsapp (consulta_id, paciente_id, consulta_inicio, telefone, manual, usuario_id) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(c.id, c.paciente_id, c.inicio, telefone, manual ? 1 : 0, usuario ? usuario.id : null).lastInsertRowid);
+    id = Number((await db.prepare(`INSERT INTO mensagem_whatsapp (consulta_id, paciente_id, consulta_inicio, telefone, manual, usuario_id) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(c.id, c.paciente_id, c.inicio, telefone, manual ? 1 : 0, usuario ? usuario.id : null)).lastInsertRowid);
   } catch (e) {
     if (String(e.message).includes('UNIQUE')) throw new ErroNegocio('O lembrete desta consulta já foi enviado.');
     throw e;
   }
   try {
-    const r = await enviar({ telefone, params: parametros(db, c), mensagemId: id });
-    db.prepare("UPDATE mensagem_whatsapp SET status = ?, wamid = ?, atualizado_em = datetime('now','localtime') WHERE id = ?")
-      .run(r.simulado ? 'simulada' : 'enviada', r.wamid, id);
+    const r = await enviar({ telefone, params: (await parametros(db, c)), mensagemId: id });
+    (await db.prepare("UPDATE mensagem_whatsapp SET status = ?, wamid = ?, atualizado_em = agora() WHERE id = ?")
+      .run(r.simulado ? 'simulada' : 'enviada', r.wamid, id));
     return { id, ok: true, simulado: r.simulado };
   } catch (e) {
-    db.prepare("UPDATE mensagem_whatsapp SET status = 'falhou', erro = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(String(e.message).slice(0, 300), id);
+    (await db.prepare("UPDATE mensagem_whatsapp SET status = 'falhou', erro = ?, atualizado_em = agora() WHERE id = ?").run(String(e.message).slice(0, 300), id));
     return { id, ok: false, erro: e.message };
   }
 }
@@ -136,11 +136,11 @@ async function processar(db, { cfg, enviar, agora = new Date() }) {
   const agoraStr = u.agora(agora);
   const ate = u.agora(new Date(agora.getTime() + cfg.antecedenciaHoras * 3600e3));
   const de = u.agora(new Date(agora.getTime() + cfg.minimoHoras * 3600e3));
-  const lista = db.prepare(`${SELECT_CONSULTA}
+  const lista = (await db.prepare(`${SELECT_CONSULTA}
      WHERE c.status IN ('agendada','confirmada') AND c.inicio > ? AND c.inicio <= ? AND pa.whatsapp_autorizado = 1
        AND NOT EXISTS (SELECT 1 FROM mensagem_whatsapp m WHERE m.consulta_id = c.id AND m.consulta_inicio = c.inicio AND m.status <> 'falhou')
        AND (SELECT COUNT(*) FROM mensagem_whatsapp m WHERE m.consulta_id = c.id AND m.consulta_inicio = c.inicio) < 3
-     ORDER BY c.inicio`).all(de, ate);
+     ORDER BY c.inicio`).all(de, ate));
   let enviadas = 0, falhas = 0;
   for (const c of lista) {
     if (impedimento(c, agoraStr, cfg)) continue;
@@ -152,11 +152,11 @@ async function processar(db, { cfg, enviar, agora = new Date() }) {
 
 // Envio manual pela recepção ("Enviar agora").
 async function enviarManual(db, consultaId, { cfg, enviar, usuario }) {
-  const c = db.prepare(`${SELECT_CONSULTA} WHERE c.id = ?`).get(consultaId);
+  const c = (await db.prepare(`${SELECT_CONSULTA} WHERE c.id = ?`).get(consultaId));
   if (!c) throw new ErroNegocio('Consulta não encontrada.', 404);
   const imp = impedimento(c, u.agora(), cfg);
   if (imp) throw new ErroNegocio(imp);
-  return enviarUma(db, c, { cfg, enviar, usuario, manual: true });
+  return (await enviarUma(db, c, { cfg, enviar, usuario, manual: true }));
 }
 
 // ---------- Webhook (avisos da Meta) ----------
@@ -167,94 +167,112 @@ function assinaturaValida(appSecret, corpoBruto, cabecalho) {
   return recebido.length === esperado.length && crypto.timingSafeEqual(Buffer.from(recebido), Buffer.from(esperado));
 }
 
-function aplicarStatus(db, st) {
+async function aplicarStatus(db, st) {
   const novo = { sent: 'enviada', delivered: 'entregue', read: 'lida', failed: 'falhou' }[st.status];
   if (!novo || !st.id) return;
-  const m = db.prepare('SELECT * FROM mensagem_whatsapp WHERE wamid = ?').get(st.id);
+  const m = (await db.prepare('SELECT * FROM mensagem_whatsapp WHERE wamid = ?').get(st.id));
   if (!m) return;
   if (novo === 'falhou') {
     const e = (st.errors || [])[0] || {};
-    db.prepare("UPDATE mensagem_whatsapp SET status = 'falhou', erro = ?, atualizado_em = datetime('now','localtime') WHERE id = ?")
-      .run(`${e.code || ''} ${e.title || e.message || 'Falha na entrega'}`.trim().slice(0, 300), m.id);
+    (await db.prepare("UPDATE mensagem_whatsapp SET status = 'falhou', erro = ?, atualizado_em = agora() WHERE id = ?")
+      .run(`${e.code || ''} ${e.title || e.message || 'Falha na entrega'}`.trim().slice(0, 300), m.id));
   } else if ((ORDEM[novo] ?? 0) > (ORDEM[m.status] ?? 0) && m.status !== 'falhou') {
-    db.prepare("UPDATE mensagem_whatsapp SET status = ?, atualizado_em = datetime('now','localtime') WHERE id = ?").run(novo, m.id);
+    (await db.prepare("UPDATE mensagem_whatsapp SET status = ?, atualizado_em = agora() WHERE id = ?").run(novo, m.id));
   }
 }
 
 // Paciente(s) com este celular: para "SAIR" e para achar a conversa de uma resposta em texto.
-function pacientesDoCelular(db, telefone) {
-  return db.prepare("SELECT id, telefone FROM paciente WHERE telefone IS NOT NULL AND telefone <> ''").all()
+async function pacientesDoCelular(db, telefone) {
+  return (await db.prepare("SELECT id, telefone FROM paciente WHERE telefone IS NOT NULL AND telefone <> ''").all())
     .filter((p) => celularWhatsApp(p.telefone) === telefone).map((p) => p.id);
 }
 
-function aplicarMensagem(db, msg, agoraStr) {
-  if (!msg.id || db.prepare('SELECT 1 FROM whatsapp_recebida WHERE wamid = ?').get(msg.id)) return;
-  db.prepare('INSERT INTO whatsapp_recebida (wamid) VALUES (?)').run(msg.id);
+// O aviso da Meta não diz de qual empresa é: descobre pela mensagem enviada e trata dentro dela.
+const empresaDaMensagem = async (db, id, wamid, telefone) =>
+  (await comEmpresa(null, () => db.prepare('SELECT whatsapp_empresa(?::bigint, ?::text, ?::text) AS e').get(id, wamid, telefone))).e;
+
+async function aplicarMensagem(db, msg, agoraStr) {
+  if (!msg.id) return;
+  const nova = await comEmpresa(null, () => db.prepare('INSERT INTO whatsapp_recebida (wamid) VALUES (?) ON CONFLICT (wamid) DO NOTHING').run(msg.id));
+  if (!nova.changes) return; // aviso repetido
   const from = numeroRecebido(msg.from);
   let payload = null;
   if (msg.type === 'button' && msg.button) payload = msg.button.payload;
   if (msg.type === 'interactive' && msg.interactive && msg.interactive.button_reply) payload = msg.interactive.button_reply.id;
   const b = /^([CN]):(\d+)$/.exec(String(payload || ''));
   if (b) {
-    const m = db.prepare('SELECT * FROM mensagem_whatsapp WHERE id = ?').get(Number(b[2]));
-    if (!m || m.telefone !== from) return; // botão de outra conversa: ignora
-    const c = db.prepare('SELECT * FROM consulta WHERE id = ?').get(m.consulta_id);
-    // Resposta a um lembrete antigo (consulta remarcada depois) não muda a agenda: fica para a recepção ver.
-    const atual = c && c.inicio === m.consulta_inicio && c.inicio > agoraStr;
-    if (b[1] === 'C') {
-      db.prepare("UPDATE mensagem_whatsapp SET resposta = 'confirmou', respondido_em = ?, tratado_em = ? WHERE id = ?")
-        .run(agoraStr, atual ? agoraStr : null, m.id);
-      if (atual && c.status === 'agendada') {
-        db.prepare("UPDATE consulta SET status = 'confirmada', atualizado_em = datetime('now','localtime') WHERE id = ?").run(c.id);
+    const emp = await empresaDaMensagem(db, Number(b[2]), null, null);
+    if (!emp) return;
+    await comEmpresa(emp, () => transacao(db, async () => {
+      const m = await db.prepare('SELECT * FROM mensagem_whatsapp WHERE id = ? FOR UPDATE').get(Number(b[2]));
+      if (!m || m.telefone !== from) return; // botão de outra conversa: ignora
+      const c = await db.prepare('SELECT * FROM consulta WHERE id = ?').get(m.consulta_id);
+      // Resposta a um lembrete antigo (consulta remarcada depois) não muda a agenda: fica para a recepção ver.
+      const atual = c && c.inicio === m.consulta_inicio && c.inicio > agoraStr;
+      if (b[1] === 'C') {
+        await db.prepare("UPDATE mensagem_whatsapp SET resposta = 'confirmou', respondido_em = ?, tratado_em = ? WHERE id = ?")
+          .run(agoraStr, atual ? agoraStr : null, m.id);
+        if (atual && c.status === 'agendada') {
+          await db.prepare("UPDATE consulta SET status = 'confirmada', atualizado_em = agora() WHERE id = ?").run(c.id);
+        }
+      } else {
+        await db.prepare("UPDATE mensagem_whatsapp SET resposta = 'nao_ira', respondido_em = ?, tratado_em = NULL WHERE id = ?").run(agoraStr, m.id);
       }
-    } else {
-      db.prepare("UPDATE mensagem_whatsapp SET resposta = 'nao_ira', respondido_em = ?, tratado_em = NULL WHERE id = ?").run(agoraStr, m.id);
-    }
+    }));
     return;
   }
   if (msg.type === 'text' && msg.text) {
     const texto = String(msg.text.body || '').slice(0, 500);
-    const pacientes = pacientesDoCelular(db, from);
     if (PALAVRAS_SAIR.test(texto)) {
-      for (const p of pacientes) db.prepare("UPDATE paciente SET whatsapp_autorizado = 0, whatsapp_revogado_em = datetime('now','localtime') WHERE id = ?").run(p);
+      // Vale em todas as clínicas que mandaram lembrete para este número.
+      const empresas = await comEmpresa(null, () => db.prepare('SELECT empresa_id FROM whatsapp_empresas_do_telefone(?)').all(from));
+      for (const { empresa_id: emp } of empresas) {
+        await comEmpresa(emp, async () => {
+          for (const p of await pacientesDoCelular(db, from)) {
+            await db.prepare('UPDATE paciente SET whatsapp_autorizado = 0, whatsapp_revogado_em = agora() WHERE id = ?').run(p);
+          }
+        });
+      }
       return;
     }
-    const m = db.prepare(`SELECT * FROM mensagem_whatsapp WHERE telefone = ? AND status <> 'falhou' AND criado_em >= datetime('now','localtime','-7 days')
-                           ORDER BY id DESC LIMIT 1`).get(from);
-    if (m && m.resposta !== 'nao_ira') {
-      db.prepare("UPDATE mensagem_whatsapp SET resposta = 'texto', resposta_texto = ?, respondido_em = ?, tratado_em = NULL WHERE id = ?").run(texto, agoraStr, m.id);
+    const emp = await empresaDaMensagem(db, null, null, from);
+    if (!emp) return;
+    await comEmpresa(emp, async () => {
+      const m = await db.prepare(`SELECT * FROM mensagem_whatsapp WHERE telefone = ? AND status <> 'falhou'
+          AND criado_em >= to_char(localtimestamp - interval '7 days', 'YYYY-MM-DD HH24:MI:SS') ORDER BY id DESC LIMIT 1`).get(from);
+      if (m && m.resposta !== 'nao_ira') {
+        await db.prepare("UPDATE mensagem_whatsapp SET resposta = 'texto', resposta_texto = ?, respondido_em = ?, tratado_em = NULL WHERE id = ?").run(texto, agoraStr, m.id);
+      }
+    });
+  }
+}
+async function processarWebhook(db, corpo, agora = new Date()) {
+  const agoraStr = u.agora(agora);
+  for (const entry of (corpo && corpo.entry) || []) {
+    for (const ch of entry.changes || []) {
+      const v = ch.value || {};
+      for (const st of v.statuses || []) {
+        const emp = st.id ? await empresaDaMensagem(db, null, st.id, null) : null;
+        if (emp) await comEmpresa(emp, () => aplicarStatus(db, st));
+      }
+      for (const msg of v.messages || []) await aplicarMensagem(db, msg, agoraStr);
     }
   }
 }
-
-function processarWebhook(db, corpo, agora = new Date()) {
-  const agoraStr = u.agora(agora);
-  transacao(db, () => {
-    for (const entry of (corpo && corpo.entry) || []) {
-      for (const ch of entry.changes || []) {
-        const v = ch.value || {};
-        for (const st of v.statuses || []) aplicarStatus(db, st);
-        for (const msg of v.messages || []) aplicarMensagem(db, msg, agoraStr);
-      }
-    }
-  });
-}
-
-// Modo de teste: simula a resposta do paciente pelo mesmo caminho do webhook.
-function simularResposta(db, mensagemId, tipo) {
-  const m = db.prepare('SELECT * FROM mensagem_whatsapp WHERE id = ?').get(mensagemId);
+async function simularResposta(db, mensagemId, tipo) {
+  const m = (await db.prepare('SELECT * FROM mensagem_whatsapp WHERE id = ?').get(mensagemId));
   if (!m || m.status !== 'simulada') throw new ErroNegocio('Só é possível simular resposta para lembretes do modo de teste.');
   const msg = { id: `simulado-in-${crypto.randomBytes(6).toString('hex')}`, from: m.telefone, type: 'button', button: { payload: `${tipo === 'confirmar' ? 'C' : 'N'}:${m.id}`, text: tipo === 'confirmar' ? BOTOES[0] : BOTOES[1] } };
-  processarWebhook(db, { entry: [{ changes: [{ value: { messages: [msg] } }] }] });
+  (await processarWebhook(db, { entry: [{ changes: [{ value: { messages: [msg] } }] }] }));
 }
 
-function marcarTratado(db, mensagemId, usuario) {
-  const r = db.prepare("UPDATE mensagem_whatsapp SET tratado_em = datetime('now','localtime'), tratado_por = ? WHERE id = ? AND resposta IS NOT NULL AND tratado_em IS NULL")
-    .run(usuario.id, mensagemId);
+async function marcarTratado(db, mensagemId, usuario) {
+  const r = (await db.prepare("UPDATE mensagem_whatsapp SET tratado_em = agora(), tratado_por = ? WHERE id = ? AND resposta IS NOT NULL AND tratado_em IS NULL")
+    .run(usuario.id, mensagemId));
   if (!r.changes) throw new ErroNegocio('Esta resposta já foi tratada.');
 }
 
-const pendentes = (db) => db.prepare("SELECT COUNT(*) AS n FROM mensagem_whatsapp WHERE resposta IN ('nao_ira','texto') AND tratado_em IS NULL").get().n;
+const pendentes = async (db) => (await db.prepare("SELECT COUNT(*) AS n FROM mensagem_whatsapp WHERE resposta IN ('nao_ira','texto') AND tratado_em IS NULL").get()).n;
 
 // Agendador simples dentro do servidor: roda a cada 5 minutos.
 function iniciarAgendador(db, cfg, { intervaloMs = 5 * 60e3, log = console } = {}) {
@@ -264,8 +282,13 @@ function iniciarAgendador(db, cfg, { intervaloMs = 5 * 60e3, log = console } = {
     if (rodando) return;
     rodando = true;
     try {
-      const r = await processar(db, { cfg, enviar });
-      if (r.enviadas || r.falhas) log.log(`Lembretes WhatsApp${cfg.ativo ? '' : ' (modo de teste)'}: ${r.enviadas} enviados, ${r.falhas} falhas.`);
+      const empresas = await comEmpresa(null, () => db.prepare('SELECT id FROM empresas_ativas()').all());
+      for (const { id } of empresas) {
+        try {
+          const r = await comEmpresa(id, () => processar(db, { cfg, enviar }));
+          if (r.enviadas || r.falhas) log.log(`Lembretes WhatsApp${cfg.ativo ? '' : ' (modo de teste)'}, empresa ${id}: ${r.enviadas} enviados, ${r.falhas} falhas.`);
+        } catch (e) { log.error(`Lembretes WhatsApp, empresa ${id}:`, e); }
+      }
     } catch (e) { log.error('Lembretes WhatsApp:', e); } finally { rodando = false; }
   };
   setTimeout(rodada, 10e3).unref();

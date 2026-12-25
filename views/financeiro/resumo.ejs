@@ -36,6 +36,14 @@
     </tbody></table>
     <% } %>
   </section>
+  <% if (porUnidade.length > 1) { %>
+  <section class="cartao">
+    <h2>Por unidade</h2>
+    <table class="tabela"><thead><tr><th>Unidade</th><th class="valor">Recebido no balcão</th><th class="valor">Despesas pagas</th></tr></thead><tbody>
+      <% for (const x of porUnidade) { %><tr><td><%= x.nome %></td><td class="valor"><%= moeda(x.recebido) %></td><td class="valor"><%= moeda(x.despesas) %></td></tr><% } %>
+    </tbody></table>
+  </section>
+  <% } %>
   <section class="cartao">
     <h2>Recebido por profissional</h2>
     <% if (!porProf.length) { %><p class="vazio">Nenhum recebimento no mês.</p><% } else { %>

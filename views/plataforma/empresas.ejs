@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= titulo %> · Plataforma JSB Clínicas</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/estilo.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="casca">
+  <aside class="lateral">
+    <a class="marca" href="/plataforma"><%- include('../partials/logo') %><span>Plataforma</span></a>
+    <nav aria-label="Principal"><a href="/plataforma" class="ativo" aria-current="page">Empresas</a></nav>
+    <div class="quem">
+      <strong><%= operador.nome %></strong>
+      <span>Equipe da plataforma</span>
+      <div class="quem-acoes">
+        <form method="post" action="/sair"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Sair</button></form>
+      </div>
+    </div>
+  </aside>
+  <main class="conteudo" id="conteudo">
+    <% if (flash) { %>
+      <div class="aviso aviso-<%= flash.tipo %>" role="<%= flash.tipo === 'erro' ? 'alert' : 'status' %>"><%= flash.msg %></div>
+    <% } %>
+    <% const v = (c) => valor(form, null, c); %>
+    <div class="cab">
+      <div><h1>Empresas</h1><p>Cada empresa tem os próprios pacientes, profissionais, unidades e usuários, sem acesso aos dados das outras.
+        Você vê só os totais, nunca dados de pacientes.</p></div>
+    </div>
+    <div class="cartao">
+      <table class="tabela">
+        <thead><tr><th>Empresa</th><th>CNPJ</th><th>Unidades</th><th>Usuários</th><th>Pacientes</th><th>Desde</th><th>Situação</th><th></th></tr></thead>
+        <tbody>
+        <% for (const e of empresas) { %>
+          <tr>
+            <td><strong><%= e.nome %></strong></td>
+            <td class="mono"><%= e.cnpj || '—' %></td>
+            <td><%= e.unidades %></td>
+            <td><%= e.usuarios %></td>
+            <td><%= e.pacientes %></td>
+            <td><%= fmt(e.criado_em.slice(0, 10)) %></td>
+            <td><span class="etiqueta <%= e.ativo ? '' : 'inativo' %>"><%= e.ativo ? 'Ativa' : 'Suspensa' %></span></td>
+            <td class="direita">
+              <form method="post" action="/plataforma/empresas/<%= e.id %>/ativo" class="inline">
+                <input type="hidden" name="_csrf" value="<%= csrf %>">
+                <input type="hidden" name="ativo" value="<%= e.ativo ? 0 : 1 %>">
+                <button class="btn btn-p <%= e.ativo ? 'btn-perigo' : 'btn-sec' %>" <%- e.ativo ? 'data-confirma="Suspender esta empresa? Os usuários dela não conseguirão entrar até a reativação."' : '' %>><%= e.ativo ? 'Suspender' : 'Reativar' %></button>
+              </form>
+            </td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <form class="cartao medio mt" method="post" action="/plataforma/empresas">
+      <h2>Nova empresa</h2>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="linha">
+        <div class="campo"><label for="nome" class="obrig">Nome da empresa</label><input type="text" id="nome" name="nome" value="<%= v('nome') %>" maxlength="150" required></div>
+        <div class="campo"><label for="cnpj">CNPJ</label><input type="text" id="cnpj" name="cnpj" value="<%= v('cnpj') %>" maxlength="18" placeholder="00.000.000/0000-00"></div>
+      </div>
+      <div class="campo"><label for="unidade" class="obrig">Primeira unidade</label><input type="text" id="unidade" name="unidade" value="<%= v('unidade') || 'Matriz' %>" maxlength="80" required></div>
+      <fieldset class="campo">
+        <legend>Primeiro administrador</legend>
+        <div class="linha">
+          <div class="campo"><label for="admin_nome" class="obrig">Nome</label><input type="text" id="admin_nome" name="admin_nome" value="<%= v('admin_nome') %>" maxlength="150" required></div>
+          <div class="campo"><label for="admin_email" class="obrig">E-mail (login)</label><input type="email" id="admin_email" name="admin_email" value="<%= v('admin_email') %>" maxlength="150" required autocomplete="off"></div>
+        </div>
+        <div class="campo"><label for="senha" class="obrig">Senha inicial</label><input type="password" id="senha" name="senha" minlength="8" required autocomplete="new-password">
+          <small>Mínimo de 8 caracteres. Oriente o administrador a trocá-la no primeiro acesso.</small></div>
+      </fieldset>
+      <div class="form-acoes"><button class="btn">Criar empresa</button></div>
+    </form>
+  </main>
+</div>
+</body>
+</html>

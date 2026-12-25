@@ -1,33 +1,29 @@
-// Login, sessão persistida no SQLite, controle de perfil e CSRF.
+// Login, sessão persistida no PostgreSQL, empresa e unidade da sessão, controle de perfil e CSRF.
 const crypto = require('node:crypto');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
+const { comEmpresa } = require('./db');
 
 const PERFIS = { admin: 'Administrador', recepcao: 'Recepção', profissional: 'Profissional de saúde' };
 
-class SqliteStore extends session.Store {
+class PgStore extends session.Store {
   constructor(db) {
     super();
     this.db = db;
-    this.limpeza = setInterval(() => db.prepare('DELETE FROM sessao WHERE expira < ?').run(Date.now()), 15 * 60 * 1000);
+    this.limpeza = setInterval(() => db.prepare('DELETE FROM sessao WHERE expira < ?').run(Date.now()).catch(() => {}), 15 * 60 * 1000);
     this.limpeza.unref();
   }
   get(sid, cb) {
-    try {
-      const r = this.db.prepare('SELECT dados, expira FROM sessao WHERE sid = ?').get(sid);
-      cb(null, r && r.expira > Date.now() ? JSON.parse(r.dados) : null);
-    } catch (e) { cb(e); }
+    this.db.prepare('SELECT dados, expira FROM sessao WHERE sid = ?').get(sid)
+      .then((r) => cb(null, r && r.expira > Date.now() ? JSON.parse(r.dados) : null), cb);
   }
   set(sid, sess, cb) {
-    try {
-      const expira = sess.cookie && sess.cookie.expires ? new Date(sess.cookie.expires).getTime() : Date.now() + 8 * 3600e3;
-      this.db.prepare('INSERT INTO sessao (sid, dados, expira) VALUES (?, ?, ?) ON CONFLICT(sid) DO UPDATE SET dados = excluded.dados, expira = excluded.expira')
-        .run(sid, JSON.stringify(sess), expira);
-      cb && cb(null);
-    } catch (e) { cb && cb(e); }
+    const expira = sess.cookie && sess.cookie.expires ? new Date(sess.cookie.expires).getTime() : Date.now() + 8 * 3600e3;
+    this.db.prepare('INSERT INTO sessao (sid, dados, expira) VALUES (?, ?, ?) ON CONFLICT (sid) DO UPDATE SET dados = excluded.dados, expira = excluded.expira')
+      .run(sid, JSON.stringify(sess), expira).then(() => cb && cb(null), (e) => cb && cb(e));
   }
   destroy(sid, cb) {
-    try { this.db.prepare('DELETE FROM sessao WHERE sid = ?').run(sid); cb && cb(null); } catch (e) { cb && cb(e); }
+    this.db.prepare('DELETE FROM sessao WHERE sid = ?').run(sid).then(() => cb && cb(null), (e) => cb && cb(e));
   }
   touch(sid, sess, cb) { this.set(sid, sess, cb); }
 }
@@ -36,7 +32,7 @@ function middlewareSessao(db, segredo) {
   return session({
     name: 'jsb.sid',
     secret: segredo,
-    store: new SqliteStore(db),
+    store: new PgStore(db),
     resave: false,
     saveUninitialized: false,
     rolling: true,
@@ -47,55 +43,103 @@ function middlewareSessao(db, segredo) {
 // Bloqueio simples após tentativas de login seguidas sem sucesso.
 const falhas = new Map();
 const MAX_FALHAS = 5, BLOQUEIO_MS = 10 * 60 * 1000;
+const HASH_FALSO = bcrypt.hashSync('senha-que-nao-existe', 10); // tempo de resposta igual para e-mail inexistente
 
 function bloqueado(chave) {
   const f = falhas.get(chave);
   return f && f.n >= MAX_FALHAS && Date.now() - f.em < BLOQUEIO_MS;
 }
 
-function autenticar(db, email, senha, ip) {
+// O e-mail identifica a empresa (cada login pertence a uma só) ou um operador da plataforma.
+async function autenticar(db, email, senha, ip) {
   const chave = `${String(email).toLowerCase()}|${ip}`;
   if (bloqueado(chave)) return { erro: 'Muitas tentativas. Aguarde 10 minutos e tente novamente.' };
-  const usuario = db.prepare('SELECT * FROM usuario WHERE email = ? AND ativo = 1').get(String(email || '').trim());
-  const ok = usuario && bcrypt.compareSync(String(senha || ''), usuario.senha_hash);
+  const r = await db.prepare('SELECT * FROM login_buscar(?)').get(String(email || '').trim());
+  const ok = bcrypt.compareSync(String(senha || ''), r ? r.senha_hash : HASH_FALSO) && r && r.ativo === 1 && r.empresa_ativa === 1;
   if (!ok) {
     const f = falhas.get(chave) || { n: 0, em: 0 };
     falhas.set(chave, { n: Date.now() - f.em > BLOQUEIO_MS ? 1 : f.n + 1, em: Date.now() });
+    if (r && r.ativo === 1 && r.empresa_ativa === 0 && bcrypt.compareSync(String(senha || ''), r.senha_hash)) {
+      return { erro: 'O acesso desta empresa está suspenso. Fale com o suporte.' };
+    }
     return { erro: 'E-mail ou senha inválidos.' };
   }
   falhas.delete(chave);
-  return { usuario };
+  return r.tipo === 'operador' ? { operadorId: r.id } : { usuarioId: r.id, empresaId: r.empresa_id };
 }
 
 const hashSenha = (s) => bcrypt.hashSync(s, 10);
 
-// Carrega o usuário da sessão em req.usuario / res.locals.usuario.
+// Unidades que o usuário pode usar: administrador e profissional, todas as ativas; recepção, as atribuídas a ela.
+async function unidadesDoUsuario(db, usuario) {
+  if (usuario.perfil !== 'recepcao') return db.prepare('SELECT id, nome FROM unidade WHERE ativo = 1 ORDER BY nome').all();
+  return db.prepare(`SELECT un.id, un.nome FROM unidade un JOIN usuario_unidade uu ON uu.unidade_id = un.id
+                      WHERE uu.usuario_id = ? AND un.ativo = 1 ORDER BY un.nome`).all(usuario.id);
+}
+
+// Carrega a sessão: empresa (todas as consultas seguintes só enxergam dados dela), usuário e unidade atual.
 function carregarUsuario(db) {
-  return (req, res, next) => {
-    if (req.session && req.session.usuarioId) {
-      const us = db.prepare('SELECT id, nome, email, perfil, profissional_id FROM usuario WHERE id = ? AND ativo = 1')
-        .get(req.session.usuarioId);
-      if (us) req.usuario = { ...us };
-      else delete req.session.usuarioId;
+  return async (req, res, next) => {
+    res.locals.usuario = null;
+    res.locals.unidade = null;
+    res.locals.unidades = [];
+    res.locals.operador = null;
+    const s = req.session;
+    if (s && s.operadorId) {
+      const op = await db.prepare('SELECT * FROM operador_obter(?)').get(s.operadorId).catch(() => null);
+      if (op) { req.operador = op; res.locals.operador = op; }
+      else delete s.operadorId;
+      return next();
     }
-    res.locals.usuario = req.usuario || null;
-    next();
+    if (!s || !s.usuarioId || !s.empresaId) return next();
+    return comEmpresa(s.empresaId, async () => {
+      const us = await db.prepare(`SELECT u.id, u.nome, u.email, u.perfil, u.profissional_id, u.empresa_id, e.nome AS empresa_nome
+                                     FROM usuario u JOIN empresa e ON e.id = u.empresa_id
+                                    WHERE u.id = ? AND u.ativo = 1 AND e.ativo = 1`).get(s.usuarioId);
+      if (!us) {
+        delete s.usuarioId;
+        delete s.empresaId;
+        return next();
+      }
+      req.usuario = { ...us };
+      req.unidades = await unidadesDoUsuario(db, us);
+      req.unidade = req.unidades.find((x) => x.id === s.unidadeId) || req.unidades[0] || null;
+      if (req.unidade) s.unidadeId = req.unidade.id;
+      res.locals.usuario = req.usuario;
+      res.locals.unidades = req.unidades;
+      res.locals.unidade = req.unidade;
+      next();
+    });
   };
 }
 
 function exigirLogin(req, res, next) {
+  if (req.operador) return res.redirect('/plataforma');
   if (!req.usuario) return res.redirect('/login');
   next();
 }
 
 function exigirPerfil(...perfis) {
   return (req, res, next) => {
-    if (!req.usuario) return res.redirect('/login');
+    if (!req.usuario) return res.redirect(req.operador ? '/plataforma' : '/login');
     if (!perfis.includes(req.usuario.perfil)) {
       return res.status(403).render('erro', { titulo: 'Acesso negado', mensagem: 'Seu perfil não tem acesso a esta área.' });
     }
     next();
   };
+}
+
+// Telas da operação (agenda, caixa...) precisam de uma unidade.
+function exigirUnidade(req, res, next) {
+  if (!req.unidade) {
+    return res.status(403).render('erro', { titulo: 'Sem unidade', mensagem: 'Seu usuário não tem acesso a nenhuma unidade. Fale com o administrador da empresa.' });
+  }
+  next();
+}
+
+function exigirOperador(req, res, next) {
+  if (!req.operador) return res.redirect('/login');
+  next();
 }
 
 // Token CSRF por sessão, exigido em todo POST.
@@ -112,4 +156,4 @@ function csrf(req, res, next) {
   next();
 }
 
-module.exports = { PERFIS, middlewareSessao, autenticar, hashSenha, carregarUsuario, exigirLogin, exigirPerfil, csrf };
+module.exports = { PERFIS, middlewareSessao, autenticar, hashSenha, carregarUsuario, unidadesDoUsuario, exigirLogin, exigirPerfil, exigirUnidade, exigirOperador, csrf };

@@ -1,43 +1,82 @@
 # JSB Clínicas
 
-Sistema web de gestão para clínicas de qualquer especialidade — primeira versão.
+Sistema web de gestão para clínicas de qualquer especialidade, com várias empresas (clientes) e várias unidades (filiais) por empresa.
 
 ## Como rodar
 
-Requer Node.js 22.13 ou superior (usa o SQLite embutido, `node:sqlite`; não precisa instalar banco).
+Requer Node.js 22.13 ou superior e PostgreSQL 15 ou superior.
+
+**1. Banco (uma vez).** Crie dois usuários no PostgreSQL: um dono das tabelas, usado só nas migrações, e um sem privilégios, usado pelo sistema.
+Um script pronto, com senhas geradas, fica em `dados/configurar-postgres.sql` (fora do Git); rode-o como superusuário:
+
+```sql
+CREATE ROLE jsb_admin LOGIN PASSWORD '...' CREATEDB CREATEROLE NOSUPERUSER;
+CREATE ROLE jsb_app   LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+GRANT jsb_app TO jsb_admin WITH ADMIN OPTION;
+CREATE DATABASE jsb_clinicas OWNER jsb_admin ENCODING 'UTF8' TEMPLATE template0;
+\connect jsb_clinicas
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO jsb_app;
+```
+
+**2. Arquivo `.env`** na pasta do projeto (fora do Git):
+
+```
+DATABASE_ADMIN_URL=postgres://jsb_admin:SENHA@localhost:5432/jsb_clinicas
+DATABASE_URL=postgres://jsb_app:SENHA@localhost:5432/jsb_clinicas
+```
+
+**3. Rodar:**
 
 ```bash
 npm install
-npm start          # http://localhost:3000
-npm test           # testes automatizados (banco em memória, só pacientes fictícios)
+npm start          # http://localhost:3000 (aplica as migrações e cria os dados de demonstração)
+npm test           # testes automatizados: cada arquivo cria e apaga um banco temporário (só dados fictícios)
 ```
 
-Na primeira execução o banco `dados/jsb.db` é criado com **dados de demonstração fictícios**:
+Com o banco vazio, o sistema cria **dados de demonstração fictícios**: duas empresas, a JSB (unidades Centro e Zona Norte) e a Clínica Vida Exemplo, que existe para mostrar que os dados não se misturam.
 
-| Perfil | E-mail | Senha |
+| Quem | E-mail | Senha |
 |---|---|---|
-| Administrador | admin@jsb.local | Admin@123 |
-| Recepção | recepcao@jsb.local | Recepcao@123 |
-| Profissional (Clínica Geral) | marina@jsb.local | Marina@123 |
-| Profissional (Fisioterapia) | rafael@jsb.local | Rafael@123 |
-| Profissional (Nutrição) | lucia@jsb.local | Lucia@123 |
+| Equipe da plataforma | plataforma@jsb.local | Plataforma@123 |
+| JSB · Administrador | admin@jsb.local | Admin@123 |
+| JSB · Recepção (Centro e Zona Norte) | recepcao@jsb.local | Recepcao@123 |
+| JSB · Recepção (só Zona Norte) | norte@jsb.local | Norte@123 |
+| JSB · Profissional (Clínica Geral, nas duas unidades) | marina@jsb.local | Marina@123 |
+| JSB · Profissional (Fisioterapia) | rafael@jsb.local | Rafael@123 |
+| JSB · Profissional (Nutrição, Zona Norte) | lucia@jsb.local | Lucia@123 |
+| Clínica Vida · Administrador | admin@vida.local | Vida@1234 |
 
-Para começar com banco vazio de demonstração, apague a pasta `dados/`. Para produção use `SEED_DEMO=0` e crie
-o primeiro administrador manualmente (ver abaixo).
+Para produção use `SEED_DEMO=0`, crie um operador da plataforma (`npm run criar-operador -- "Nome" email`) e crie as empresas pela tela *Empresas*.
 
 ### Variáveis de ambiente
 
 | Variável | Padrão | Uso |
 |---|---|---|
+| `DATABASE_URL` | obrigatória | Conexão do sistema (usuário sem privilégios, sujeito ao isolamento por empresa) |
+| `DATABASE_ADMIN_URL` | obrigatória para migrar | Conexão do dono das tabelas, usada só para aplicar as migrações ao iniciar |
+| `DB_POOL` | 10 | Conexões abertas por servidor |
+| `TZ` | fuso do servidor (padrão America/Sao_Paulo) | Fuso das datas gravadas |
 | `PORT` | 3000 | Porta HTTP |
-| `DB_FILE` | `dados/jsb.db` | Arquivo do banco |
-| `SESSION_SECRET` | gerado em `dados/.segredo-sessao` | Segredo do cookie de sessão |
+| `DATA_DIR` | `dados/` | Pasta local: segredo da sessão gerado e exportações |
+| `SESSION_SECRET` | gerado em `dados/.segredo-sessao` | Segredo do cookie de sessão. **Obrigatório com mais de um servidor** (todos com o mesmo valor) |
 | `SEED_DEMO` | ligado | `0` para não criar dados de demonstração |
 | `COOKIE_SECURE` | desligado | `1` quando servido por HTTPS |
 | `PUBLIC_URL` | endereço do acesso | Endereço público usado no QR dos documentos e no webhook do WhatsApp (ex.: `https://clinica.exemplo.com.br`) |
 | `WHATSAPP_*`, `LEMBRETE_*` | modo de teste | Lembretes por WhatsApp (veja a seção abaixo) |
-| `BACKUP_*` | ligado, 2h, `dados/backups` | Backup automático do banco (veja a seção abaixo) |
+| `EXPORT_*` | ligado, 2h, `dados/exportacoes` | Exportação diária dos dados de cada empresa (veja a seção abaixo) |
 
+## Várias empresas e unidades
+
+- **Empresa** é o cliente (uma clínica ou rede). Pacientes, prontuários, profissionais, especialidades, convênios, preços, modelos de ficha e usuários são da empresa: o paciente é atendido em qualquer unidade com o mesmo prontuário.
+- **Unidade** é a filial. Agenda, horários dos profissionais, caixa, despesas, lotes de convênio e o endereço impresso nos documentos e lembretes são de cada unidade. O resumo financeiro mostra a rede inteira, com recebido e despesas por unidade.
+- **Usuários:** cada login pertence a uma só empresa, e o e-mail é único em todo o sistema (o login não pede a empresa). A recepção trabalha nas unidades marcadas no cadastro; administrador e profissionais acessam todas. A unidade atual é escolhida no menu lateral.
+- **Profissional em duas unidades:** os horários são cadastrados por unidade, sem sobreposição entre elas. A agenda mostra como ocupado o horário em que ele atende em outra unidade.
+- **Isolamento no banco:** toda tabela da empresa tem `empresa_id` e uma política de segurança por linha (*row level security*) do PostgreSQL. Cada requisição só enxerga a empresa do usuário logado, e as chaves estrangeiras incluem a empresa, então um registro nunca aponta para outro cliente. Mesmo um erro no código não mostra dados de outra empresa. O sistema roda com um usuário do banco sem privilégios; só as migrações usam o dono das tabelas.
+- **Plataforma:** a equipe que opera o sistema entra em *Empresas*, cria uma empresa já com a primeira unidade e o primeiro administrador, e suspende ou reativa o acesso. Ela vê só nome, CNPJ e totais, nunca dados de pacientes.
+- **Concorrência:** o conflito de horário do profissional é garantido pelo banco (restrição de exclusão), assim como "um caixa aberto por unidade". Pagamentos e lotes travam a linha enquanto são gravados, então dois servidores podem atender ao mesmo tempo.
+
+## Perfis
 ## Perfis
 
 - **Administrador** — usuários, profissionais (com especialidades e horários), especialidades, modelos de ficha e log de acesso. Também vê agenda e pacientes. **Não** vê conteúdo de prontuário.
@@ -46,7 +85,7 @@ o primeiro administrador manualmente (ver abaixo).
 
 ## Regras implementadas
 
-- **Sem conflito de horário**: a agenda recusa sobreposição para o mesmo profissional e para o mesmo paciente, horários fora do expediente e datas passadas. Um *trigger* no banco também bloqueia sobreposição do profissional, mesmo fora da aplicação. Consultas canceladas e faltas liberam o horário.
+- **Sem conflito de horário**: a agenda recusa sobreposição para o mesmo profissional e para o mesmo paciente, horários fora do expediente e datas passadas. Uma restrição de exclusão no PostgreSQL também bloqueia sobreposição do profissional, mesmo com dois servidores gravando ao mesmo tempo. Consultas canceladas e faltas liberam o horário.
 - **Status**: agendada → confirmada → em atendimento → finalizada; agendada/confirmada → cancelada ou faltou. "Faltou" só após o horário; "em atendimento" só no dia da consulta.
 - **Prontuário imutável**: *triggers* impedem `UPDATE` e `DELETE` em `prontuario` e `resposta_ficha`. Correções criam nova linha (`registro_id` = 1ª versão, `versao` + 1, motivo obrigatório). Só o autor corrige, e só a versão mais recente.
 - **Log de acesso**: toda visualização, criação, correção, consulta de histórico e tentativa negada gera linha em `log_acesso` (também imutável). O administrador consulta em *Log de acesso*.
@@ -75,7 +114,7 @@ Acesso: **administrador** cadastra convênios e fatura; **recepção** cadastra 
 
 - **Cadastro** (admin, menu *Convênios*): nome, registro ANS (6 dígitos), prazo de pagamento, se exige autorização e o código da clínica na operadora.
   Cada convênio tem **planos** (coparticipação: nenhuma, % ou R$ fixo), **valores por especialidade** (com tabela e código TUSS; padrão 22 / 10101012, consulta em consultório) e **profissionais credenciados**.
-- **Dados da clínica** (admin): razão social, CNPJ e CNES (7 dígitos), usados no XML. Cada profissional tem conselho, número, UF e CBO para o TISS.
+- **Dados das unidades** (admin, menu *Unidades*): razão social, CNPJ e CNES (7 dígitos) de cada unidade, usados no XML. Cada profissional tem conselho, número, UF e CBO para o TISS.
 - **Carteirinha** (ficha do paciente): convênio e plano, número e validade; uma ativa por convênio. Desativar não muda consultas já agendadas.
 - **Agendamento**: o campo *Atendimento* escolhe Particular ou um convênio do profissional. Por convênio, o sistema confere credenciamento, carteirinha ativa,
   validade na data da consulta e valor cadastrado; cria a **guia** e uma cobrança só da coparticipação (se houver), paga na recepção como as particulares.
@@ -91,7 +130,7 @@ Acesso: **administrador** cadastra convênios e fatura; **recepção** cadastra 
   glosa revertida + coparticipação paga.
 - **Resumo**: soma o recebido de convênios (pela data do pagamento do lote e da reversão), guias a faturar ou receber, glosas pendentes e perdidas.
 
-Tabelas: `clinica`, `convenio`, `plano`, `convenio_preco`, `profissional_convenio`, `carteirinha`, `guia`, `lote`, `glosa` (e a visão `v_guia`).
+Tabelas: `convenio`, `plano`, `convenio_preco`, `profissional_convenio`, `carteirinha`, `guia`, `lote`, `glosa` (e a visão `v_guia`).
 O XML é validado nos testes contra os schemas oficiais da ANS (pasta `test/tiss-xsd-4.03.00`). Antes do uso real, confirme com cada operadora
 a versão TISS aceita, os códigos TUSS e se o portal pede assinatura digital.
 
@@ -151,32 +190,26 @@ A Meta cobra as mensagens de modelo conforme a tabela de preços dela. Os segred
 
 Tabelas: `mensagem_whatsapp` e `whatsapp_recebida` (evita processar duas vezes o mesmo aviso da Meta).
 
-## Backup automático
+## Exportação de dados por empresa
 
-Uma cópia por dia do banco, feita com o sistema em uso (API de backup do SQLite), compactada e criptografada com AES-256-GCM.
-Logo depois de gravada, cada cópia é **testada**: o sistema descriptografa, abre o banco e confere a integridade. Cópia que não passa no teste é descartada e a falha fica registrada.
-Menu *Backups* (só administrador): situação, cópias, "Fazer backup agora", testar e baixar. Baixar fica no log de acesso. O painel do administrador avisa se o último backup tem mais de 26 h ou se a última tentativa falhou.
+O **backup do banco inteiro** é feito no PostgreSQL: no provedor gerenciado (cópias automáticas e recuperação para um momento exato) ou com `pg_dump`.
 
-- **Quando:** todo dia a partir de `BACKUP_HORA` (padrão 2h). Se o servidor estava desligado nesse horário, o backup sai logo ao ligar. Depois de uma falha, tenta de novo em 1 hora.
-- **Retenção:** apaga cópias com mais de `BACKUP_RETER_DIAS` (padrão 30), mas guarda sempre as 7 mais recentes.
-- **Chave:** `BACKUP_KEY` ou, se não houver, uma chave gerada em `dados/.chave-backup`. **Guarde a chave fora do servidor**: sem ela, nenhum backup pode ser restaurado.
-- **Fora do servidor:** aponte `BACKUP_DIR` para um disco externo ou uma pasta sincronizada com a nuvem. Nesse caso, a chave não deve ficar na mesma pasta.
-- `BACKUP=0` desliga o backup automático.
+Além disso, o sistema exporta todo dia os dados **de cada empresa** num arquivo JSON compactado e criptografado (AES-256-GCM). A leitura é feita numa única fotografia do banco (transação somente leitura), e cada arquivo é **testado** logo depois de gravado: o sistema abre o arquivo e confere que todas as tabelas estão lá e que só há dados daquela empresa.
+Menu *Exportação de dados* (só administrador da empresa): situação, cópias, "Exportar agora", testar e baixar. Baixar fica no log de acesso. O painel do administrador avisa se a última exportação tem mais de 26 h ou se falhou.
 
-**Restaurar** (com o servidor parado):
+- **Quando:** todo dia a partir de `EXPORT_HORA` (padrão 2h), empresa por empresa. Depois de uma falha, tenta de novo em 1 hora.
+- **Onde:** `EXPORT_DIR` (padrão `dados/exportacoes`), uma pasta por empresa.
+- **Retenção:** apaga cópias com mais de `EXPORT_RETER_DIAS` (padrão 30), mas guarda sempre as 7 mais recentes de cada empresa.
+- **Chave:** `EXPORT_KEY` ou, se não houver, uma chave gerada em `dados/.chave-exportacao`. **Guarde a chave fora do servidor**: sem ela, nenhuma exportação pode ser aberta.
+- `EXPORT=0` desliga a exportação automática.
 
-```bash
-npm run restaurar -- dados/backups/jsb-AAAA-MM-DD_HHMMSS.jsbbak --testar     # só confere
-npm run restaurar -- dados/backups/jsb-AAAA-MM-DD_HHMMSS.jsbbak --confirmar  # restaura
-```
-
-O banco atual não é apagado: vira `jsb.db.antes-da-restauracao-...` na mesma pasta.
+A importação de uma exportação de volta (para recuperar uma empresa só) ainda não tem tela nem comando: hoje ela é feita pela equipe da plataforma, a partir do JSON.
 
 ## Estrutura
 
 ```
-server.js              ponto de entrada
-src/db.js              esquema SQLite (tabelas, índices, triggers)
+server.js              ponto de entrada (lê o .env)
+src/db.js              esquema PostgreSQL, migrações, isolamento por empresa (RLS) e acesso ao banco
 src/agenda.js          regras de agenda e status
 src/prontuario.js      acesso, versões e log do prontuário
 src/financeiro.js      cobranças, pagamentos, caixa e repasses
@@ -184,26 +217,18 @@ src/convenios.js       guias, autorizações, lotes e glosas
 src/documentos.js      receitas, atestados e demais documentos (regras e verificação)
 src/pdf.js             geração do PDF dos documentos
 src/lembretes.js       lembretes por WhatsApp (envio, agendador e webhook)
-src/backup.js          backup criptografado, teste, retenção e restauração
-scripts/               restauração de backup pela linha de comando
+src/exportacao.js      exportação criptografada por empresa, teste e retenção
 src/tiss/              gerador do XML TISS e tabela de glosas
-src/auth.js            login, sessão, perfis, CSRF
-src/rotas/             rotas HTTP por área
+src/auth.js            login, sessão, perfis, unidades, CSRF
+src/rotas/             rotas HTTP por área (plataforma.js: empresas; unidades.js: filiais)
 src/seed.js            dados de demonstração fictícios
+scripts/               criar operador da plataforma
 views/                 telas (EJS)
 public/                CSS, JS e ícone
-test/                  testes de ponta a ponta
+test/                  testes de ponta a ponta (ajuda.js cria o banco temporário)
 ```
 
-Tabelas: `usuario`, `paciente`, `profissional`, `especialidade`, `profissional_especialidade`,
-`horario_atendimento`, `consulta`, `prontuario`, `modelo_ficha`, `campo_ficha`, `resposta_ficha`, `log_acesso`
-(e a auxiliar `sessao`, para sessões de login).
-
-## Criar o primeiro administrador em produção
-
-```bash
-SEED_DEMO=0 node -e "const {abrir}=require('./src/db');const {hashSenha}=require('./src/auth');abrir(process.env.DB_FILE||'dados/jsb.db').prepare(\"INSERT INTO usuario (nome,email,senha_hash,perfil) VALUES (?,?,?,'admin')\").run('Administrador','SEU_EMAIL',hashSenha('SENHA_FORTE'))"
-```
+As migrações ficam numeradas em `src/db.js` e são aplicadas ao iniciar, com trava para dois servidores não migrarem ao mesmo tempo (tabela `schema_versao`).
 
 ## Próximas etapas
 

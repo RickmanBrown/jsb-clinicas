@@ -27,57 +27,57 @@ function descreverCopart(plano) {
 }
 
 // Convênios em que o profissional é credenciado, com o valor para a especialidade.
-function conveniosDoProfissional(db, profissionalId) {
-  return db.prepare(`
+async function conveniosDoProfissional(db, profissionalId) {
+  return (await db.prepare(`
     SELECT cv.id, cv.nome, cv.exige_autorizacao FROM convenio cv JOIN profissional_convenio pc ON pc.convenio_id = cv.id
-     WHERE pc.profissional_id = ? AND cv.ativo = 1 ORDER BY cv.nome`).all(profissionalId);
+     WHERE pc.profissional_id = ? AND cv.ativo = 1 ORDER BY cv.nome`).all(profissionalId));
 }
 
-function carteirinhasDoPaciente(db, pacienteId, { todas = false } = {}) {
-  return db.prepare(`
+async function carteirinhasDoPaciente(db, pacienteId, { todas = false } = {}) {
+  return (await db.prepare(`
     SELECT ca.*, cv.nome AS convenio_nome, pl.nome AS plano_nome, pl.copart_tipo, pl.copart_valor
       FROM carteirinha ca JOIN convenio cv ON cv.id = ca.convenio_id JOIN plano pl ON pl.id = ca.plano_id
-     WHERE ca.paciente_id = ? ${todas ? '' : 'AND ca.ativo = 1'} ORDER BY ca.ativo DESC, cv.nome`).all(pacienteId);
+     WHERE ca.paciente_id = ? ${todas ? '' : 'AND ca.ativo = 1'} ORDER BY ca.ativo DESC, cv.nome`).all(pacienteId));
 }
 
 // Confere tudo o que o atendimento por convênio precisa e calcula valores.
-function prepararAtendimento(db, { pacienteId, profissionalId, especialidadeId, convenioId, data }) {
-  const cv = db.prepare('SELECT * FROM convenio WHERE id = ? AND ativo = 1').get(convenioId);
+async function prepararAtendimento(db, { pacienteId, profissionalId, especialidadeId, convenioId, data }) {
+  const cv = (await db.prepare('SELECT * FROM convenio WHERE id = ? AND ativo = 1').get(convenioId));
   if (!cv) throw new ErroNegocio('Convênio inválido ou inativo.');
-  if (!db.prepare('SELECT 1 FROM profissional_convenio WHERE profissional_id = ? AND convenio_id = ?').get(profissionalId, convenioId)) {
+  if (!(await db.prepare('SELECT 1 FROM profissional_convenio WHERE profissional_id = ? AND convenio_id = ?').get(profissionalId, convenioId))) {
     throw new ErroNegocio(`O profissional não é credenciado pelo ${cv.nome}.`);
   }
-  const ca = db.prepare(`SELECT ca.*, pl.copart_tipo, pl.copart_valor, pl.ativo AS plano_ativo FROM carteirinha ca JOIN plano pl ON pl.id = ca.plano_id
-                          WHERE ca.paciente_id = ? AND ca.convenio_id = ? AND ca.ativo = 1`).get(pacienteId, convenioId);
+  const ca = (await db.prepare(`SELECT ca.*, pl.copart_tipo, pl.copart_valor, pl.ativo AS plano_ativo FROM carteirinha ca JOIN plano pl ON pl.id = ca.plano_id
+                          WHERE ca.paciente_id = ? AND ca.convenio_id = ? AND ca.ativo = 1`).get(pacienteId, convenioId));
   if (!ca) throw new ErroNegocio(`O paciente não tem carteirinha ativa do ${cv.nome}. Cadastre na ficha do paciente.`);
   if (ca.validade && ca.validade < data) throw new ErroNegocio(`A carteirinha do ${cv.nome} vence em ${u.formatarData(ca.validade)}, antes da consulta.`);
   if (!ca.plano_ativo) throw new ErroNegocio('O plano da carteirinha está inativo.');
-  const preco = db.prepare('SELECT * FROM convenio_preco WHERE convenio_id = ? AND especialidade_id = ?').get(convenioId, especialidadeId);
+  const preco = (await db.prepare('SELECT * FROM convenio_preco WHERE convenio_id = ? AND especialidade_id = ?').get(convenioId, especialidadeId));
   if (!preco) throw new ErroNegocio(`O ${cv.nome} não tem valor cadastrado para esta especialidade.`);
   const copart = coparticipacao(ca, preco.valor_centavos);
   return { cv, ca, preco, copart, valorConvenio: preco.valor_centavos - copart };
 }
 
-function criarGuia(db, consultaId, prep, usuario, dados = {}) {
-  const r = db.prepare(`
+async function criarGuia(db, consultaId, prep, usuario, dados = {}) {
+  const r = (await db.prepare(`
     INSERT INTO guia (consulta_id, convenio_id, plano_id, carteirinha_id, numero_carteira, valor_centavos, coparticipacao_centavos,
                       codigo_tabela, codigo_procedimento, tipo_consulta, numero_guia_operadora, criado_por)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     consultaId, prep.cv.id, prep.ca.plano_id, prep.ca.id, String(prep.ca.numero).replace(/\s/g, ''), prep.valorConvenio, prep.copart,
     prep.preco.codigo_tabela, prep.preco.codigo_procedimento, ['1', '2', '3', '4'].includes(dados.tipo_consulta) ? dados.tipo_consulta : '1',
-    u.txt(dados.numero_guia_operadora, 20), usuario ? usuario.id : null);
+    u.txt(dados.numero_guia_operadora, 20), usuario ? usuario.id : null));
   return Number(r.lastInsertRowid);
 }
 
-function obterGuia(db, id) {
-  return db.prepare(`SELECT v.*, pa.nome AS paciente_nome, pr.nome AS profissional_nome, pl.nome AS plano_nome
+async function obterGuia(db, id) {
+  return (await db.prepare(`SELECT v.*, pa.nome AS paciente_nome, pr.nome AS profissional_nome, pl.nome AS plano_nome
                        FROM v_guia v JOIN paciente pa ON pa.id = v.paciente_id JOIN profissional pr ON pr.id = v.profissional_id
-                       JOIN plano pl ON pl.id = v.plano_id WHERE v.id = ?`).get(id);
+                       JOIN plano pl ON pl.id = v.plano_id WHERE v.id = ?`).get(id));
 }
 
-function guiaDaConsulta(db, consultaId) {
-  const r = db.prepare('SELECT id FROM guia WHERE consulta_id = ?').get(consultaId);
-  return r ? obterGuia(db, r.id) : null;
+async function guiaDaConsulta(db, consultaId) {
+  const r = (await db.prepare('SELECT id FROM guia WHERE consulta_id = ?').get(consultaId));
+  return r ? (await obterGuia(db, r.id)) : null;
 }
 
 function guiaTravada(g) {
@@ -85,26 +85,26 @@ function guiaTravada(g) {
 }
 
 // Número de autorização da operadora e token do beneficiário.
-function autorizar(db, guiaId, dados) {
-  const g = obterGuia(db, guiaId);
+async function autorizar(db, guiaId, dados) {
+  const g = (await obterGuia(db, guiaId));
   if (!g) throw new ErroNegocio('Guia não encontrada.', 404);
   if (g.cancelada) throw new ErroNegocio('Guia cancelada.');
   if (guiaTravada(g)) throw new ErroNegocio('A guia já foi enviada ao convênio e não pode ser alterada.');
   const ausencia = dados.ausencia_cod_validacao && tiss.AUSENCIA_COD_VALIDACAO[dados.ausencia_cod_validacao] ? dados.ausencia_cod_validacao : null;
-  db.prepare('UPDATE guia SET numero_guia_operadora = ?, cod_validacao = ?, ausencia_cod_validacao = ?, tipo_consulta = ? WHERE id = ?')
+  (await db.prepare('UPDATE guia SET numero_guia_operadora = ?, cod_validacao = ?, ausencia_cod_validacao = ?, tipo_consulta = ? WHERE id = ?')
     .run(u.txt(dados.numero_guia_operadora, 20), u.txt(dados.cod_validacao, 10), ausencia,
-      ['1', '2', '3', '4'].includes(dados.tipo_consulta) ? dados.tipo_consulta : g.tipo_consulta, g.id);
+      ['1', '2', '3', '4'].includes(dados.tipo_consulta) ? dados.tipo_consulta : g.tipo_consulta, g.id));
 }
 
 // Remarcação de consulta por convênio: a carteirinha precisa continuar ativa e válida na nova data.
 // Se o paciente renovou a carteirinha (novo cadastro do mesmo plano), a guia passa a usar a nova.
-function conferirRemarcacao(db, consultaId, data) {
-  const g = guiaDaConsulta(db, consultaId);
+async function conferirRemarcacao(db, consultaId, data) {
+  const g = (await guiaDaConsulta(db, consultaId));
   if (!g || g.cancelada) return null;
   if (guiaTravada(g)) throw new ErroNegocio('A guia desta consulta já foi enviada ao convênio: não é possível remarcar.');
   const cv = { nome: g.convenio_nome };
-  const ca = db.prepare(`SELECT ca.*, pl.ativo AS plano_ativo FROM carteirinha ca JOIN plano pl ON pl.id = ca.plano_id
-                          WHERE ca.paciente_id = ? AND ca.convenio_id = ? AND ca.ativo = 1`).get(g.paciente_id, g.convenio_id);
+  const ca = (await db.prepare(`SELECT ca.*, pl.ativo AS plano_ativo FROM carteirinha ca JOIN plano pl ON pl.id = ca.plano_id
+                          WHERE ca.paciente_id = ? AND ca.convenio_id = ? AND ca.ativo = 1`).get(g.paciente_id, g.convenio_id));
   if (!ca) throw new ErroNegocio(`O paciente não tem mais carteirinha ativa do ${cv.nome}. Atualize a carteirinha na ficha do paciente antes de remarcar.`);
   if (ca.validade && ca.validade < data) {
     throw new ErroNegocio(`A carteirinha do ${cv.nome} vence em ${u.formatarData(ca.validade)}, antes da nova data. Atualize a validade na ficha do paciente ou escolha uma data até o vencimento.`);
@@ -114,72 +114,75 @@ function conferirRemarcacao(db, consultaId, data) {
     throw new ErroNegocio(`A carteirinha atual do ${cv.nome} é de outro plano, com outros valores. Cancele esta consulta e agende de novo.`);
   }
   if (ca.id === g.carteirinha_id) return null;
-  return () => db.prepare('UPDATE guia SET carteirinha_id = ?, numero_carteira = ? WHERE id = ?').run(ca.id, String(ca.numero).replace(/\s/g, ''), g.id);
+  return async () => (await db.prepare('UPDATE guia SET carteirinha_id = ?, numero_carteira = ? WHERE id = ?').run(ca.id, String(ca.numero).replace(/\s/g, ''), g.id));
 }
 
 // Consulta cancelada ou falta: a guia é cancelada (e sai do lote, se o lote ainda não foi enviado).
-function aoCancelarConsulta(db, consultaId) {
-  const g = guiaDaConsulta(db, consultaId);
-  if (g && !g.cancelada && !guiaTravada(g)) db.prepare('UPDATE guia SET cancelada = 1, lote_id = NULL WHERE id = ?').run(g.id);
+async function aoCancelarConsulta(db, consultaId) {
+  const g = (await guiaDaConsulta(db, consultaId));
+  if (g && !g.cancelada && !guiaTravada(g)) (await db.prepare('UPDATE guia SET cancelada = 1, lote_id = NULL WHERE id = ?').run(g.id));
 }
 
 // ---------- Lotes ----------
-function criarLote(db, convenioId, usuario) {
-  const cv = db.prepare('SELECT * FROM convenio WHERE id = ?').get(convenioId);
+// Lote por convênio e unidade: cada unidade é um estabelecimento (CNPJ/CNES) no TISS.
+async function criarLote(db, convenioId, usuario, unidadeId) {
+  const cv = (await db.prepare('SELECT * FROM convenio WHERE id = ?').get(convenioId));
   if (!cv) throw new ErroNegocio('Convênio não encontrado.', 404);
-  return transacao(db, () => {
-    const prontas = db.prepare("SELECT id FROM v_guia WHERE convenio_id = ? AND situacao = 'pronta' ORDER BY inicio LIMIT 100").all(convenioId);
-    if (!prontas.length) throw new ErroNegocio(`Não há guias prontas para faturar no ${cv.nome}.`);
-    const numero = (db.prepare('SELECT MAX(numero) AS n FROM lote WHERE convenio_id = ?').get(convenioId).n || 0) + 1;
-    const id = Number(db.prepare('INSERT INTO lote (convenio_id, numero, criado_por) VALUES (?, ?, ?)').run(convenioId, numero, usuario.id).lastInsertRowid);
+  if (!unidadeId) throw new ErroNegocio('Selecione a unidade do lote.');
+  return (await transacao(db, async () => {
+    await db.prepare('SELECT id FROM convenio WHERE id = ? FOR UPDATE').get(convenioId); // numeração sem repetir
+    const prontas = (await db.prepare("SELECT id FROM v_guia WHERE convenio_id = ? AND unidade_id = ? AND situacao = 'pronta' ORDER BY inicio LIMIT 100").all(convenioId, unidadeId));
+    if (!prontas.length) throw new ErroNegocio(`Não há guias prontas para faturar no ${cv.nome} nesta unidade.`);
+    const numero = ((await db.prepare('SELECT MAX(numero) AS n FROM lote WHERE convenio_id = ? AND unidade_id = ?').get(convenioId, unidadeId)).n || 0) + 1;
+    const id = Number((await db.prepare('INSERT INTO lote (convenio_id, unidade_id, numero, criado_por) VALUES (?, ?, ?, ?)').run(convenioId, unidadeId, numero, usuario.id)).lastInsertRowid);
     const upd = db.prepare('UPDATE guia SET lote_id = ? WHERE id = ?');
-    for (const g of prontas) upd.run(id, g.id);
+    for (const g of prontas) (await upd.run(id, g.id));
     return id;
-  });
+  }));
 }
 
-function obterLote(db, id) {
-  const l = db.prepare(`SELECT l.*, cv.nome AS convenio_nome, cv.registro_ans, cv.codigo_prestador, cv.prazo_pagamento_dias,
+async function obterLote(db, id) {
+  const l = (await db.prepare(`SELECT l.*, cv.nome AS convenio_nome, cv.registro_ans, cv.codigo_prestador, cv.prazo_pagamento_dias, un.nome AS unidade_nome,
                                (SELECT COUNT(*) FROM guia g WHERE g.lote_id = l.id) AS qtd,
                                (SELECT COALESCE(SUM(valor_centavos), 0) FROM guia g WHERE g.lote_id = l.id) AS valor_guias
-                          FROM lote l JOIN convenio cv ON cv.id = l.convenio_id WHERE l.id = ?`).get(id);
+                          FROM lote l JOIN convenio cv ON cv.id = l.convenio_id JOIN unidade un ON un.id = l.unidade_id WHERE l.id = ?`).get(id));
   if (!l) return null;
-  l.guias = db.prepare(`SELECT v.*, pa.nome AS paciente_nome, pr.nome AS profissional_nome FROM v_guia v
+  l.guias = (await db.prepare(`SELECT v.*, pa.nome AS paciente_nome, pr.nome AS profissional_nome FROM v_guia v
                           JOIN paciente pa ON pa.id = v.paciente_id JOIN profissional pr ON pr.id = v.profissional_id
-                         WHERE v.lote_id = ? ORDER BY v.inicio`).all(id);
+                         WHERE v.lote_id = ? ORDER BY v.inicio`).all(id));
   return l;
 }
 
-function removerDoLote(db, guiaId) {
-  const g = obterGuia(db, guiaId);
+async function removerDoLote(db, guiaId) {
+  const g = (await obterGuia(db, guiaId));
   if (!g || !g.lote_id) throw new ErroNegocio('Guia não está em lote.');
   if (guiaTravada(g)) throw new ErroNegocio('O lote já foi enviado.');
-  db.prepare('UPDATE guia SET lote_id = NULL WHERE id = ?').run(g.id);
+  (await db.prepare('UPDATE guia SET lote_id = NULL WHERE id = ?').run(g.id));
   return g.lote_id;
 }
 
-function excluirLote(db, loteId) {
-  const l = obterLote(db, loteId);
+async function excluirLote(db, loteId) {
+  const l = (await obterLote(db, loteId));
   if (!l) throw new ErroNegocio('Lote não encontrado.', 404);
   if (l.enviado_em) throw new ErroNegocio('Lote enviado não pode ser excluído.');
-  transacao(db, () => {
-    db.prepare('UPDATE guia SET lote_id = NULL WHERE lote_id = ?').run(l.id);
-    db.prepare('DELETE FROM lote WHERE id = ?').run(l.id);
-  });
+  (await transacao(db, async () => {
+    (await db.prepare('UPDATE guia SET lote_id = NULL WHERE lote_id = ?').run(l.id));
+    (await db.prepare('DELETE FROM lote WHERE id = ?').run(l.id));
+  }));
 }
 
 // Lista o que falta para o lote poder gerar um XML TISS válido.
-function pendenciasTISS(db, l) {
+async function pendenciasTISS(db, l) {
   const p = [];
-  const cli = db.prepare('SELECT * FROM clinica WHERE id = 1').get() || {};
+  const cli = (await db.prepare('SELECT * FROM unidade WHERE id = ?').get(l.unidade_id)) || {};
   const cnpj = String(cli.cnpj || '').replace(/[^0-9A-Z]/gi, '');
-  if (!/^[A-Z0-9]{12}[0-9]{2}$/i.test(cnpj) && !l.codigo_prestador) p.push('Informe o CNPJ da clínica (Dados da clínica) ou o código da clínica na operadora (cadastro do convênio).');
-  if (!/^\d{7}$/.test(cli.cnes || '')) p.push('Informe o CNES da clínica com 7 dígitos (Dados da clínica).');
+  if (!/^[A-Z0-9]{12}[0-9]{2}$/i.test(cnpj) && !l.codigo_prestador) p.push(`Informe o CNPJ da unidade ${l.unidade_nome} (cadastro da unidade) ou o código da clínica na operadora (cadastro do convênio).`);
+  if (!/^\d{7}$/.test(cli.cnes || '')) p.push(`Informe o CNES da unidade ${l.unidade_nome} com 7 dígitos (cadastro da unidade).`);
   if (!/^\d{6}$/.test(l.registro_ans || '')) p.push('O registro ANS do convênio deve ter 6 dígitos.');
   const profs = new Map();
   for (const g of l.guias) profs.set(g.profissional_id, g.profissional_nome);
   for (const [id, nome] of profs) {
-    const pr = db.prepare('SELECT * FROM profissional WHERE id = ?').get(id);
+    const pr = (await db.prepare('SELECT * FROM profissional WHERE id = ?').get(id));
     const faltam = [];
     if (!tiss.CONSELHOS[pr.conselho_tiss]) faltam.push('conselho');
     if (!pr.numero_conselho) faltam.push('número no conselho');
@@ -191,48 +194,49 @@ function pendenciasTISS(db, l) {
   return p;
 }
 
-function montarXML(db, l, agora = new Date()) {
-  const cli = db.prepare('SELECT * FROM clinica WHERE id = 1').get() || {};
+async function montarXML(db, l, agora = new Date()) {
+  const cli = (await db.prepare('SELECT * FROM unidade WHERE id = ?').get(l.unidade_id)) || {};
   const prestador = l.codigo_prestador ? { codigo: l.codigo_prestador } : { cnpj: cli.cnpj };
-  const seq = db.prepare('SELECT sequencial_transacao FROM convenio WHERE id = ?').get(l.convenio_id).sequencial_transacao + 1;
-  const guias = l.guias.map((g) => {
-    const pr = db.prepare('SELECT * FROM profissional WHERE id = ?').get(g.profissional_id);
-    return {
+  const seq = (await db.prepare('SELECT sequencial_transacao FROM convenio WHERE id = ?').get(l.convenio_id)).sequencial_transacao + 1;
+  const guias = [];
+  for (const g of l.guias) {
+    const pr = (await db.prepare('SELECT * FROM profissional WHERE id = ?').get(g.profissional_id));
+    guias.push({
       registroANS: l.registro_ans, numeroGuiaPrestador: String(g.id), numeroGuiaOperadora: g.numero_guia_operadora,
       codValidacao: g.cod_validacao, ausenciaCodValidacao: g.ausencia_cod_validacao, numeroCarteira: g.numero_carteira,
       contratado: prestador, cnes: cli.cnes,
       profissional: { nome: pr.nome, conselho: pr.conselho_tiss, numero: pr.numero_conselho, uf: pr.uf_conselho, cbos: pr.cbos },
       dataAtendimento: g.inicio.slice(0, 10), tipoConsulta: g.tipo_consulta, codigoTabela: g.codigo_tabela,
       codigoProcedimento: g.codigo_procedimento, valorCentavos: g.valor_centavos,
-    };
-  });
+    });
+  }
   const data = u.dataISO(agora);
   const hora = `${u.agora(agora).slice(11)}:${String(agora.getSeconds()).padStart(2, '0')}`;
   return { seq, ...tiss.loteGuiasConsulta({ sequencialTransacao: String(seq), data, hora, prestador, registroANS: l.registro_ans, numeroLote: String(l.numero), guias }) };
 }
 
-function enviarLote(db, loteId, usuario, dados = {}) {
-  const l = obterLote(db, loteId);
+async function enviarLote(db, loteId, usuario, dados = {}) {
+  const l = (await obterLote(db, loteId));
   if (!l) throw new ErroNegocio('Lote não encontrado.', 404);
   if (l.enviado_em) throw new ErroNegocio('Este lote já foi enviado.');
-  const pend = pendenciasTISS(db, l);
+  const pend = (await pendenciasTISS(db, l));
   if (pend.length) throw new ErroNegocio(`Antes de enviar: ${pend.join(' ')}`);
-  return transacao(db, () => {
-    const r = montarXML(db, l);
-    db.prepare('UPDATE convenio SET sequencial_transacao = ? WHERE id = ?').run(r.seq, l.convenio_id);
-    db.prepare(`UPDATE lote SET enviado_em = datetime('now','localtime'), enviado_por = ?, protocolo = ?, xml = ?, hash = ?, valor_total_centavos = ? WHERE id = ?`)
-      .run(usuario.id, u.txt(dados.protocolo, 40), r.xml, r.hash, l.valor_guias, l.id);
+  return (await transacao(db, async () => {
+    const r = (await montarXML(db, l));
+    (await db.prepare('UPDATE convenio SET sequencial_transacao = ? WHERE id = ?').run(r.seq, l.convenio_id));
+    (await db.prepare(`UPDATE lote SET enviado_em = agora(), enviado_por = ?, protocolo = ?, xml = ?, hash = ?, valor_total_centavos = ? WHERE id = ?`)
+      .run(usuario.id, u.txt(dados.protocolo, 40), r.xml, r.hash, l.valor_guias, l.id));
     return r;
-  });
+  }));
 }
 
-function registrarProtocolo(db, loteId, protocolo) {
-  db.prepare('UPDATE lote SET protocolo = ? WHERE id = ? AND enviado_em IS NOT NULL').run(u.txt(protocolo, 40), loteId);
+async function registrarProtocolo(db, loteId, protocolo) {
+  (await db.prepare('UPDATE lote SET protocolo = ? WHERE id = ? AND enviado_em IS NOT NULL').run(u.txt(protocolo, 40), loteId));
 }
 
 // Pagamento do lote: valor pago por guia; a diferença vira glosa (com código TISS ou motivo).
-function receberLote(db, loteId, usuario, dados) {
-  const l = obterLote(db, loteId);
+async function receberLote(db, loteId, usuario, dados) {
+  const l = (await obterLote(db, loteId));
   if (!l) throw new ErroNegocio('Lote não encontrado.', 404);
   if (!l.enviado_em) throw new ErroNegocio('Envie o lote antes de registrar o pagamento.');
   if (l.recebido_em) throw new ErroNegocio('O pagamento deste lote já foi registrado.');
@@ -251,40 +255,40 @@ function receberLote(db, loteId, usuario, dados) {
     if (codigo && !(codigo in tiss.GLOSAS)) throw new ErroNegocio(`Guia ${g.id}: código de glosa ${codigo} não existe na tabela TISS.`);
     return { g, pago, glosa, codigo, motivo };
   });
-  transacao(db, () => {
+  (await transacao(db, async () => {
     const insG = db.prepare('INSERT INTO glosa (guia_id, valor_centavos, codigo, motivo, usuario_id) VALUES (?, ?, ?, ?, ?)');
     for (const i of itens) {
-      db.prepare('UPDATE guia SET pago_centavos = ? WHERE id = ?').run(i.pago, i.g.id);
-      if (i.glosa > 0) insG.run(i.g.id, i.glosa, i.codigo, i.motivo, usuario.id);
+      (await db.prepare('UPDATE guia SET pago_centavos = ? WHERE id = ?').run(i.pago, i.g.id));
+      if (i.glosa > 0) (await insG.run(i.g.id, i.glosa, i.codigo, i.motivo, usuario.id));
     }
-    db.prepare('UPDATE lote SET recebido_em = ?, recebido_por = ?, valor_recebido_centavos = ? WHERE id = ?')
-      .run(data, usuario.id, itens.reduce((s, i) => s + i.pago, 0), l.id);
-  });
+    (await db.prepare('UPDATE lote SET recebido_em = ?, recebido_por = ?, valor_recebido_centavos = ? WHERE id = ?')
+      .run(data, usuario.id, itens.reduce((s, i) => s + i.pago, 0), l.id));
+  }));
 }
 
 // ---------- Glosas ----------
-function obterGlosa(db, id) {
-  return db.prepare(`SELECT x.*, v.convenio_nome, v.inicio, v.valor_centavos AS valor_guia, v.lote_numero, v.lote_id, v.repasse_id,
+async function obterGlosa(db, id) {
+  return (await db.prepare(`SELECT x.*, v.convenio_nome, v.inicio, v.valor_centavos AS valor_guia, v.lote_numero, v.lote_id, v.repasse_id,
                             pa.nome AS paciente_nome, pr.nome AS profissional_nome
                        FROM glosa x JOIN v_guia v ON v.id = x.guia_id JOIN paciente pa ON pa.id = v.paciente_id
-                       JOIN profissional pr ON pr.id = v.profissional_id WHERE x.id = ?`).get(id);
+                       JOIN profissional pr ON pr.id = v.profissional_id WHERE x.id = ?`).get(id));
 }
 
-function recorrerGlosa(db, id, dados) {
-  const x = obterGlosa(db, id);
+async function recorrerGlosa(db, id, dados) {
+  const x = (await obterGlosa(db, id));
   if (!x) throw new ErroNegocio('Glosa não encontrada.', 404);
   if (x.status !== 'aberta') throw new ErroNegocio('Só glosas abertas podem ir para recurso.');
   const texto = u.txt(dados.recurso_texto, 1000);
   if (!texto) throw new ErroNegocio('Escreva a justificativa do recurso.');
-  db.prepare("UPDATE glosa SET status = 'recurso', recurso_texto = ?, recurso_em = datetime('now','localtime') WHERE id = ?").run(texto, id);
+  (await db.prepare("UPDATE glosa SET status = 'recurso', recurso_texto = ?, recurso_em = agora() WHERE id = ?").run(texto, id));
 }
 
-function resolverGlosa(db, id, dados) {
-  const x = obterGlosa(db, id);
+async function resolverGlosa(db, id, dados) {
+  const x = (await obterGlosa(db, id));
   if (!x) throw new ErroNegocio('Glosa não encontrada.', 404);
   if (!['aberta', 'recurso'].includes(x.status)) throw new ErroNegocio('Esta glosa já foi resolvida.');
   if (dados.resultado === 'aceita') {
-    db.prepare("UPDATE glosa SET status = 'aceita', resolvido_em = date('now','localtime') WHERE id = ?").run(id);
+    (await db.prepare("UPDATE glosa SET status = 'aceita', resolvido_em = hoje() WHERE id = ?").run(id));
     return;
   }
   if (dados.resultado !== 'revertida') throw new ErroNegocio('Escolha o resultado da glosa.');
@@ -294,7 +298,7 @@ function resolverGlosa(db, id, dados) {
   if (valor <= 0 || valor > x.valor_centavos) throw new ErroNegocio(`O valor recuperado deve ficar entre R$ 0,01 e ${moedaLocal(x.valor_centavos)}.`);
   const data = dados.resolvido_em;
   if (!u.dataValida(data) || data > u.dataISO()) throw new ErroNegocio('Informe a data em que o valor foi recebido.');
-  db.prepare("UPDATE glosa SET status = 'revertida', valor_revertido_centavos = ?, resolvido_em = ? WHERE id = ?").run(valor, data, id);
+  (await db.prepare("UPDATE glosa SET status = 'revertida', valor_revertido_centavos = ?, resolvido_em = ? WHERE id = ?").run(valor, data, id));
 }
 
 module.exports = {

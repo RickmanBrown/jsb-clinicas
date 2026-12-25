@@ -2,7 +2,7 @@
 <% const f = form || {}; const v = (k) => valor(form, editar ? { ...editar, valor: (editar.valor_centavos / 100).toFixed(2).replace('.', ',') } : null, k);
    const STATUS_D = { pendente: 'Pendente', paga: 'Paga', cancelada: 'Cancelada' }; %>
 <div class="cab">
-  <div><h1>Despesas</h1><p>Contas a pagar da clínica.</p></div>
+  <div><h1>Despesas</h1><p>Contas a pagar da unidade <strong><%= unidade.nome %></strong>.</p></div>
   <form class="acoes filtros" method="get" action="/financeiro/despesas">
     <div class="campo"><label for="mes">Mês de vencimento</label><input type="month" id="mes" name="mes" value="<%= mes %>"></div>
     <div class="campo"><label for="status">Situação</label>

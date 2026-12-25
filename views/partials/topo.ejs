@@ -18,17 +18,32 @@
    if (perfil === 'profissional') menu.push(['meu-repasse', '/financeiro/meu-repasse', 'Meu repasse']);
    else menu.push(['financeiro', '/financeiro', 'Financeiro'], ['lembretes', '/lembretes', 'Lembretes']);
    const adminMenu = [
+     ['unidades', '/unidades', 'Unidades'],
      ['profissionais', '/profissionais', 'Profissionais'],
      ['especialidades', '/especialidades', 'Especialidades'],
      ['convenios', '/convenios', 'Convênios'],
      ['modelos', '/modelos', 'Modelos de ficha'],
      ['usuarios', '/usuarios', 'Usuários'],
      ['logs', '/logs', 'Log de acesso'],
-     ['backups', '/backups', 'Backups'],
+     ['exportacoes', '/exportacoes', 'Exportação de dados'],
    ]; %>
 <div class="casca">
   <aside class="lateral">
     <a class="marca" href="/"><%- include('logo') %><span>Clínicas</span></a>
+    <div class="empresa-atual">
+      <strong><%= usuario.empresa_nome %></strong>
+      <% if (unidades && unidades.length > 1) { %>
+        <form method="post" action="/unidade" class="troca-unidade">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input type="hidden" name="voltar" value="<%= caminho %>">
+          <label for="troca-unidade" class="sr">Unidade</label>
+          <select id="troca-unidade" name="unidade_id" data-envia-ao-mudar>
+            <% for (const un of unidades) { %><option value="<%= un.id %>" <%= unidade && unidade.id === un.id ? 'selected' : '' %>><%= un.nome %></option><% } %>
+          </select>
+          <noscript><button class="btn btn-p">Trocar</button></noscript>
+        </form>
+      <% } else if (unidade) { %><span><%= unidade.nome %></span><% } %>
+    </div>
     <nav aria-label="Principal">
       <% for (const [k, href, rot] of menu) { %>
         <a href="<%= href %>" class="<%= ativo === k ? 'ativo' : '' %>" <%- ativo === k ? 'aria-current="page"' : '' %>><%= rot %><% if (k === 'lembretes' && lembretesPendentes) { %> <span class="contador" aria-label="<%= lembretesPendentes %> respostas a tratar"><%= lembretesPendentes %></span><% } %></a>
